@@ -63,9 +63,11 @@ class SessionTests(unittest.TestCase):
             verify.assert_not_called()
         self.assertEqual(self.conn.execute.call_count,1)
 
-    def test_wrong_username_does_not_authenticate_with_valid_password(self):
-        with patch.object(auth,'verify_password',return_value=True):
+    def test_unknown_username_is_rejected_after_equal_hashing_work(self):
+        self.conn.execute.return_value.fetchone.return_value=None
+        with patch.object(auth,'verify_password',return_value=True) as verify:
             self.assertEqual(auth.login('attacker','password',self.connect,'reviewer','hash'),(None,'invalid'))
+        verify.assert_called_once_with('password',auth.UNKNOWN_HASH)
 
     def test_expired_lockout_can_issue_opaque_session(self):
         self.conn.execute.return_value.fetchone.return_value={'attempts':5,'expired':True}
@@ -90,8 +92,14 @@ class SessionTests(unittest.TestCase):
         self.assertIsNone(auth.current_user(token,self.connect,'reviewer','hash'))
         query,params=self.conn.execute.call_args.args
         self.assertIn('expires_at>now()',query)
-        self.assertIn('credential_hash=%s',query)
         self.assertEqual(params[0],auth.session_hash(token))
+
+    def test_session_rejected_after_password_change(self):
+        token=auth.secrets.token_urlsafe(32)
+        self.conn.execute.return_value.fetchone.return_value={
+            'username':'reviewer','fingerprint':auth.fingerprint('old'),'password_hash':None}
+        self.assertIsNone(auth.current_user(token,self.connect,'reviewer','new'))
+        self.assertEqual(auth.current_user(token,self.connect,'reviewer','old'),'reviewer')
 
     def test_logout_revokes_token(self):
         token=auth.secrets.token_urlsafe(32)

@@ -28,6 +28,11 @@ CREATE TABLE IF NOT EXISTS documents (
   pages TEXT,
   UNIQUE(case_id, sha256)
 );
+CREATE TABLE IF NOT EXISTS case_owners (
+  case_id TEXT PRIMARY KEY NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  owner TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS case_owners_owner ON case_owners(owner);
 CREATE TABLE IF NOT EXISTS events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   case_id TEXT REFERENCES cases(id) ON DELETE CASCADE,
@@ -58,6 +63,12 @@ CREATE TABLE IF NOT EXISTS pilot_login_guard (
   window_started TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f000+00:00','now'))
 );
 INSERT OR IGNORE INTO pilot_login_guard(id) VALUES (1);
+CREATE TABLE IF NOT EXISTS pilot_users (
+  username TEXT PRIMARY KEY NOT NULL,
+  password_hash TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  window_started TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f000+00:00','now'))
+);
 
 CREATE TABLE IF NOT EXISTS model_control (
   id INTEGER PRIMARY KEY CHECK (id = 1),

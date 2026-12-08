@@ -18,11 +18,14 @@
     <form id="login-form">
       <label>Username<input id="username" name="username" autocomplete="username" maxlength="80" required autofocus></label>
       <label>Password<input id="password" name="password" type="password" autocomplete="current-password" maxlength="1024" required></label>
+      <label>Invite code <span class="small">(new accounts only)</span><input id="invite" name="invite" autocomplete="off" maxlength="200"></label>
       <p id="login-error" class="error" role="alert" hidden></p>
       <button class="primary" id="sign-in" type="submit">Sign in</button>
+      <button id="sign-up" type="submit">Create account</button>
+      <p class="small">New accounts need an invite code, a lowercase username and a password of at least 16 characters.</p>
     </form>
     <p class="small"><a href="/demo#review">Try a synthetic case without signing in</a></p>
-    <p class="small login-note">Use synthetic documents only. Reviewers with this login can access every case in the workspace.</p>
+    <p class="small login-note">Use synthetic documents only. Each account sees only the cases it creates.</p>
   </main>
 </body>
 </html>

@@ -17,7 +17,8 @@ class SessionBoundaryTests(unittest.TestCase):
         from pilot.api import app,config
         from fastapi.testclient import TestClient
         self.settings=patch.multiple(config,AUTH_MODE='session',PILOT_USER='reviewer',
-                                    PILOT_PASSWORD_HASH='test-hash')
+                                    PILOT_PASSWORD_HASH='test-hash',
+                                    SIGNUP_INVITE_CODE='synthetic-invite-code')
         self.settings.start()
         self.addCleanup(self.settings.stop)
         self.client=TestClient(app,base_url=config.APP_ORIGIN,follow_redirects=False)
@@ -69,6 +70,34 @@ class SessionBoundaryTests(unittest.TestCase):
             self.assertIn(required,cookie)
         self.assertNotIn('Domain=',cookie)
 
+    def test_signup_is_public_and_signs_in(self):
+        with patch('pilot.api.auth.signup') as create,patch('pilot.api.auth.login',return_value=('a'*43,None)):
+            response=self.client.post('/api/auth/signup',headers=self.headers,
+                                      json={'username':'alice','password':'synthetic-password-long','invite':'synthetic-invite-code'})
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(create.call_args.args[:2],('alice','synthetic-password-long'))
+        self.assertIn('__Host-policypilot-session',response.headers['set-cookie'])
+
+    def test_rejected_signup_explains_and_sets_no_cookie(self):
+        with patch('pilot.api.auth.signup',side_effect=ValueError('That username is taken')):
+            response=self.client.post('/api/auth/signup',headers=self.headers,
+                                      json={'username':'alice','password':'synthetic-password-long','invite':'synthetic-invite-code'})
+        self.assertEqual((response.status_code,response.json()['detail']),(400,'That username is taken'))
+        self.assertNotIn('set-cookie',response.headers)
+
+    def test_signup_requires_matching_invite_before_any_work(self):
+        from pilot.api import config
+        body={'username':'alice','password':'synthetic-password-long'}
+        with patch('pilot.api.auth.signup') as create:
+            for invite in (None,'wrong-invite-code',123):
+                response=self.client.post('/api/auth/signup',headers=self.headers,
+                                          json=body if invite is None else {**body,'invite':invite})
+                self.assertEqual(response.status_code,403)
+            with patch.object(config,'SIGNUP_INVITE_CODE',''):
+                response=self.client.post('/api/auth/signup',headers=self.headers,json={**body,'invite':''})
+                self.assertEqual(response.status_code,403)
+        create.assert_not_called()
+
     def test_login_body_limits_and_types(self):
         self.assertEqual(self.client.post('/api/auth/login',headers=self.headers,json={'username':1,'password':2}).status_code,422)
         self.assertEqual(self.client.post('/api/auth/login',headers=self.headers,json={'password':'x'*9000}).status_code,413)
@@ -114,7 +143,9 @@ class SessionBoundaryTests(unittest.TestCase):
 
     def test_disconnected_processing_does_not_queue_or_touch_the_database(self):
         from pilot.api import config
-        with patch('pilot.api.auth.current_user',return_value='reviewer'),patch.object(config,'PROCESSING_ENABLED',False),patch('pilot.api.connect') as database:
+        # The ownership gate's own read is covered in test_d1; the handler must not touch the database.
+        with patch('pilot.api.auth.current_user',return_value='reviewer'),patch('pilot.api.owns_case',return_value=True),\
+                patch.object(config,'PROCESSING_ENABLED',False),patch('pilot.api.connect') as database:
             response=self.client.post('/api/cases/00000000-0000-0000-0000-000000000001/assess',headers=self.headers)
         self.assertEqual(response.status_code,503)
         database.assert_not_called()

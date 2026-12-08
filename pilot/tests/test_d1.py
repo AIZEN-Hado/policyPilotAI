@@ -1,7 +1,10 @@
+import importlib.util
 import json
+import os
 from pathlib import Path
 import sqlite3
 import unittest
+from unittest.mock import patch
 from uuid import uuid4
 
 import httpx
@@ -14,9 +17,10 @@ from pilot.d1 import ConcurrentWrite, D1Connection
 SCHEMA = Path(__file__).resolve().parents[1] / 'd1-schema.sql'
 
 
-class D1Tests(unittest.TestCase):
+class D1Database:
     def setUp(self):
-        self.db = sqlite3.connect(':memory:')
+        # The API runs handlers in worker threads.
+        self.db = sqlite3.connect(':memory:', check_same_thread=False)
         self.addCleanup(self.db.close)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA.read_text())
@@ -38,6 +42,19 @@ class D1Tests(unittest.TestCase):
                 self.db.execute(item['sql'], item['params'])
             self.db.execute('UPDATE workspace_version SET version = version + 1')
         return httpx.Response(200, json={'ok': True})
+
+    def connect(self):
+        from contextlib import contextmanager
+
+        @contextmanager
+        def connect():
+            conn = D1Connection(self.client)
+            yield conn
+            conn.finish()
+        return connect()
+
+
+class D1Tests(D1Database, unittest.TestCase):
 
     def test_database_adapter_round_trips_document_state(self):
         cid = uuid4()
@@ -76,3 +93,77 @@ class D1Tests(unittest.TestCase):
         self.assertIn(conn.execute(
             "SELECT window_started <= now()-interval '15 minutes' AS expired FROM pilot_login_guard"
         ).fetchone()['expired'], (0, 1))
+
+    def test_signup_login_and_per_account_lockout(self):
+        reviewer_hash = auth.password_hash('reviewer-password-synthetic')
+        auth.signup('alice', 'alice-password-synthetic', self.connect, 'reviewer')
+        for taken in ('alice', 'reviewer'):
+            with self.assertRaisesRegex(ValueError, 'taken'):
+                auth.signup(taken, 'another-password-synthetic', self.connect, 'reviewer')
+        with self.assertRaises(ValueError):
+            auth.signup('Bad Name', 'another-password-synthetic', self.connect, 'reviewer')
+        with self.assertRaises(ValueError):
+            auth.signup('bob', 'short', self.connect, 'reviewer')
+        login = lambda user, password: auth.login(user, password, self.connect, 'reviewer', reviewer_hash)
+        alice, error = login('alice', 'alice-password-synthetic')
+        self.assertIsNone(error)
+        self.assertEqual(auth.current_user(alice, self.connect, 'reviewer', reviewer_hash), 'alice')
+        self.assertEqual(login('nobody', 'alice-password-synthetic'), (None, 'invalid'))
+        # Locking out one account must not block another.
+        for _ in range(5):
+            self.assertEqual(login('alice', 'wrong-password-synthetic'), (None, 'invalid'))
+        self.assertEqual(login('alice', 'alice-password-synthetic'), (None, 'throttled'))
+        reviewer, error = login('reviewer', 'reviewer-password-synthetic')
+        self.assertIsNone(error)
+        self.assertEqual(auth.current_user(reviewer, self.connect, 'reviewer', reviewer_hash), 'reviewer')
+        # The reviewer signing in keeps other accounts' sessions.
+        self.assertEqual(auth.current_user(alice, self.connect, 'reviewer', reviewer_hash), 'alice')
+        self.assertIsNone(auth.current_user(reviewer, self.connect, 'reviewer', auth.password_hash('rotated-password-synthetic')))
+
+
+@unittest.skipUnless(importlib.util.find_spec('fastapi'), 'Requires API dependencies')
+class CaseOwnershipTests(D1Database, unittest.TestCase):
+    """Two accounts through the real routes, D1 adapter and schema."""
+
+    def setUp(self):
+        super().setUp()
+        self.db.execute('PRAGMA foreign_keys=ON')  # D1 enforces foreign keys
+        env = patch.dict(os.environ, {'DATABASE_URL': 'postgresql://unused', 'PROXY_TOKEN': 't' * 64,
+                                      'APP_ORIGIN': 'https://pilot.example.invalid'})
+        env.start()
+        self.addCleanup(env.stop)
+        from fastapi.testclient import TestClient
+        from pilot import api
+        for patcher in (patch.multiple(api.config, AUTH_MODE='session', PILOT_USER='reviewer',
+                                       PILOT_PASSWORD_HASH=auth.password_hash('reviewer-password-synthetic')),
+                        patch.object(api, 'connect', self.connect), patch.object(api, 'cleanup_tick')):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        auth.signup('alice', 'alice-password-synthetic', self.connect, 'reviewer')
+        self.clients = {}
+        for user in ('alice', 'reviewer'):
+            client = TestClient(api.app, base_url=api.config.APP_ORIGIN, headers={'Origin': api.config.APP_ORIGIN})
+            self.addCleanup(client.close)
+            self.assertEqual(client.post('/api/auth/login', json={
+                'username': user, 'password': f'{user}-password-synthetic'}).status_code, 200)
+            self.clients[user] = client
+
+    def test_each_account_sees_and_opens_only_its_own_cases(self):
+        alice, reviewer = self.clients['alice'], self.clients['reviewer']
+        legacy = str(uuid4())  # created before accounts existed: no owner row
+        with self.db:
+            self.db.execute("INSERT INTO cases(id,title,description,updated_at) VALUES(?,?,?,?)",
+                            (legacy, 'Legacy case', 'Created before accounts', '2026-01-01T00:00:00.000000+00:00'))
+        cid = alice.post('/api/cases', json={'title': 'Alice case', 'description': 'Synthetic description long enough'}).json()['id']
+        self.assertEqual([c['id'] for c in alice.get('/api/cases').json()], [cid])
+        self.assertEqual([c['id'] for c in reviewer.get('/api/cases').json()], [legacy])
+        self.assertEqual(alice.get(f'/api/cases/{cid}').status_code, 200)
+        self.assertEqual(reviewer.get(f'/api/cases/{legacy}').status_code, 200)
+        # Other spellings FastAPI would parse as the same UUID are gated too.
+        for path in (cid, cid.upper(), cid.replace('-', ''), '{' + cid + '}', f'urn:uuid:{cid}',
+                     f'{cid}/documents/{uuid4()}', f'{cid}/tools', f'{cid}/report'):
+            self.assertEqual(reviewer.get(f'/api/cases/{path}').status_code, 404, path)
+        self.assertEqual(reviewer.delete(f'/api/cases/{cid}').status_code, 404)
+        self.assertEqual(alice.get(f'/api/cases/{legacy}').status_code, 404)
+        self.assertEqual(alice.delete(f'/api/cases/{cid}').status_code, 204)
+        self.assertIsNone(self.db.execute('SELECT 1 FROM case_owners').fetchone())

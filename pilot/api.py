@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import uuid
 import tempfile
 import threading
@@ -65,7 +66,7 @@ async def authorize(request,call_next):
     if config.AUTH_MODE == 'session':
         public_get = request.method in {'GET','HEAD'} and request.url.path in {
             '/login','/login.js','/login.css','/style.css','/theme.css','/healthz','/demo','/demo/walkthrough.webm'}
-        public_login = request.method == 'POST' and request.url.path == '/api/auth/login'
+        public_login = request.method == 'POST' and request.url.path in {'/api/auth/login','/api/auth/signup'}
         if not public_get and not public_login:
             user=await run_in_threadpool(auth.current_user,request.cookies.get(auth.COOKIE,''),
                                         connect,config.PILOT_USER,config.PILOT_PASSWORD_HASH)
@@ -74,11 +75,25 @@ async def authorize(request,call_next):
                     return RedirectResponse('/login',status_code=303)
                 return JSONResponse({'detail':'Authentication required'},status_code=401)
             request.state.reviewer=user
+            match=CASE_PATH.match(request.url.path)
+            if match and not await run_in_threadpool(owns_case,match[1],user):
+                return JSONResponse({'detail':'Case not found'},status_code=404)
     else:
         token=request.headers.get('x-proxy-token','')
         if not hmac.compare_digest(token.encode(),config.PROXY_TOKEN.encode()):
             return JSONResponse({'detail':'Authentication required'},status_code=401)
     return await call_next(request)
+
+CASE_PATH=re.compile(r'/api/cases/([^/]+)')
+# Cases created before accounts existed have no owner row and stay with the configured reviewer.
+OWNED_CASES='FROM cases c LEFT JOIN case_owners o ON o.case_id=c.id WHERE COALESCE(o.owner,%s)=%s'
+
+def owns_case(segment,user):
+    # Every /api/cases/{cid}/... route is gated here, so handlers need no owner filter.
+    try: cid=uuid.UUID(segment)
+    except ValueError: return False
+    with connect() as conn:
+        return conn.execute('SELECT c.id '+OWNED_CASES+' AND c.id=%s',(config.PILOT_USER,user,cid)).fetchone() is not None
 
 def actor(request):
     if config.AUTH_MODE == 'session':
@@ -113,8 +128,7 @@ def demo_video():
         raise HTTPException(404, 'Walkthrough unavailable.')
     return FileResponse(path, media_type='video/webm')
 
-@app.post('/api/auth/login')
-async def login(request:Request):
+async def credentials(request):
     if config.AUTH_MODE != 'session': raise HTTPException(404)
     if request.headers.get('content-type','').split(';')[0] != 'application/json':
         raise HTTPException(415,'JSON required')
@@ -130,6 +144,9 @@ async def login(request:Request):
         username.encode('utf-8'); password.encode('utf-8')
     except (ValueError,TypeError,KeyError):
         raise HTTPException(422,'Username and password required')
+    return username,password,values
+
+async def start_session(username,password):
     token,error=await run_in_threadpool(auth.login,username,password,connect,
                                       config.PILOT_USER,config.PILOT_PASSWORD_HASH)
     if error:
@@ -140,6 +157,25 @@ async def login(request:Request):
     response.set_cookie(auth.COOKIE,token,max_age=auth.SESSION_SECONDS,
                         secure=True,httponly=True,samesite='strict',path='/')
     return response
+
+@app.post('/api/auth/login')
+async def login(request:Request):
+    username,password,_=await credentials(request)
+    return await start_session(username,password)
+
+@app.post('/api/auth/signup')
+async def signup(request:Request):
+    username,password,values=await credentials(request)
+    invite=values.get('invite')
+    # Checked before hashing so uninvited requests cost no password work.
+    if not config.SIGNUP_INVITE_CODE or not isinstance(invite,str) or not hmac.compare_digest(
+            invite.encode(),config.SIGNUP_INVITE_CODE.encode()):
+        raise HTTPException(403,'A valid invite code is required to create an account')
+    try:
+        await run_in_threadpool(auth.signup,username,password,connect,config.PILOT_USER)
+    except ValueError as exc:
+        raise HTTPException(400,str(exc))
+    return await start_session(username,password)
 
 @app.post('/api/auth/logout',status_code=204)
 def logout(request:Request):
@@ -234,14 +270,19 @@ def create_case(body:NewCase,request:Request):
         if conn.execute('SELECT count(*) AS n FROM cases').fetchone()['n']>=100:
             raise HTTPException(409,'Pilot case limit reached; delete unused cases first')
         conn.execute('INSERT INTO cases(id,title,description) VALUES(%s,%s,%s)',(cid,body.title.strip(),body.description.strip()))
+        conn.execute('INSERT INTO case_owners(case_id,owner) VALUES(%s,%s)',(cid,actor(request)))
         event(conn,cid,'case_created',actor(request))
     return {'id':str(cid)}
 
 @app.get('/api/cases')
-def cases(background:BackgroundTasks):
+def cases(background:BackgroundTasks,request:Request):
     background.add_task(cleanup_tick)
+    columns='SELECT c.id,c.title,c.state,c.created_at,c.updated_at '
+    # Proxy mode is one trusted front end; its X-Reviewer header is not an identity to scope by.
+    query,params=((columns+OWNED_CASES,(config.PILOT_USER,actor(request))) if config.AUTH_MODE=='session'
+                  else (columns+'FROM cases c',()))
     with connect() as conn:
-        return conn.execute('SELECT id,title,state,created_at,updated_at FROM cases ORDER BY created_at DESC LIMIT 100').fetchall()
+        return conn.execute(query+' ORDER BY c.created_at DESC LIMIT 100',params).fetchall()
 
 @app.get('/api/cases/{cid}')
 def detail(cid:uuid.UUID):

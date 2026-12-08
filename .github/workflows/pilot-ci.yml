@@ -113,6 +113,8 @@ jobs:
           trap 'rm -f "$secrets_file"' EXIT
           printf '%s' "$POLICYPILOT_CLOUDFLARE_SECRETS" > "$secrets_file"
           jq -e 'type == "object" and (.PILOT_PASSWORD_HASH | type == "string" and length > 0)' "$secrets_file" > /dev/null
+          # Every statement is IF NOT EXISTS / INSERT OR IGNORE, so this only adds new tables.
+          npx --yes wrangler@4.171.0 d1 execute policypilot --remote --yes --config deploy/cloudflare/wrangler.jsonc --file pilot/d1-schema.sql
           npx --yes wrangler@4.171.0 deploy --config deploy/cloudflare/wrangler.jsonc --secrets-file "$secrets_file"
       - name: Verify HTTPS and the synthetic demo
         run: |

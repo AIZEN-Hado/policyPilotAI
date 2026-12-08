@@ -1,4 +1,4 @@
-"""Shared pilot login: opaque revocable sessions and bounded password hashing."""
+"""Pilot accounts: opaque revocable sessions and bounded password hashing."""
 import hashlib
 import hmac
 import re
@@ -36,46 +36,77 @@ def session_hash(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def current_user(token, connect, username, credential_hash):
+USERNAME = re.compile(r'[a-z0-9._-]{3,80}')
+# Valid format, matches no password: unknown usernames cost the same hashing work.
+UNKNOWN_HASH = f'pbkdf2_sha256${HASH_ITERATIONS}${"0" * 32}${"0" * 64}'
+
+
+def fingerprint(credential_hash):
+    return hashlib.sha256(credential_hash.encode()).hexdigest()
+
+
+def current_user(token, connect, expected_user, credential_hash):
     digest = session_hash(token)
     if digest is None:
         return None
     with connect() as conn:
         row = conn.execute(
-            'SELECT username FROM pilot_sessions WHERE token_hash=%s AND expires_at>now() '
-            'AND username=%s AND credential_hash=%s',
-            (digest, username, hashlib.sha256(credential_hash.encode()).hexdigest())).fetchone()
-    return row['username'] if row else None
+            'SELECT s.username,s.credential_hash AS fingerprint,u.password_hash FROM pilot_sessions s '
+            'LEFT JOIN pilot_users u ON u.username=s.username WHERE s.token_hash=%s AND s.expires_at>now()',
+            (digest,)).fetchone()
+    if not row:
+        return None
+    # A changed password (env hash or stored hash) revokes that account's sessions.
+    current = credential_hash if row['username'] == expected_user else row['password_hash']
+    return row['username'] if current and hmac.compare_digest(row['fingerprint'], fingerprint(current)) else None
+
+
+def signup(username, password, connect, expected_user):
+    if not isinstance(username, str) or USERNAME.fullmatch(username) is None:
+        raise ValueError('Use 3-80 lowercase letters, digits, dots, dashes or underscores for the username')
+    encoded = password_hash(password)
+    with connect() as conn:
+        if username == expected_user or conn.execute(
+                'SELECT username FROM pilot_users WHERE username=%s', (username,)).fetchone():
+            raise ValueError('That username is taken')
+        conn.execute('INSERT INTO pilot_users(username,password_hash,attempts,window_started) '
+                     'VALUES(%s,%s,0,now())', (username, encoded))
 
 
 def login(username, password, connect, expected_user, credential_hash):
-    # One durable account-wide bucket; do not trust forwarded IP headers for limits.
-    # A row lock serializes attempts across processes. After five failures, wait
-    # until the 15-minute window ends. Lockout also affects legitimate reviewers.
+    # One durable bucket per account; do not trust forwarded IP headers for limits.
+    # The configured reviewer keeps the original guard row; signed-up users keep
+    # theirs on pilot_users. A row lock serializes attempts across processes.
+    # After five failures, wait until the 15-minute window ends.
+    reviewer = hmac.compare_digest(username.encode(), expected_user.encode())
+    table, column, key = ('pilot_login_guard', 'id', 1) if reviewer else ('pilot_users', 'username', username)
     with connect() as conn:
         guard = conn.execute(
-            'SELECT attempts,window_started,window_started <= now()-interval \'15 minutes\' AS expired '
-            'FROM pilot_login_guard WHERE id=1 FOR UPDATE').fetchone()
+            f'SELECT *,window_started <= now()-interval \'15 minutes\' AS expired '
+            f'FROM {table} WHERE {column}=%s FOR UPDATE', (key,)).fetchone()
         if not guard:
-            raise RuntimeError('Authentication migration missing')
+            if reviewer:
+                raise RuntimeError('Authentication migration missing')
+            verify_password(password, UNKNOWN_HASH)
+            return None, 'invalid'
         if guard['expired']:
-            conn.execute('UPDATE pilot_login_guard SET attempts=0,window_started=now() WHERE id=1')
+            conn.execute(f'UPDATE {table} SET attempts=0,window_started=now() WHERE {column}=%s', (key,))
         elif guard['attempts'] >= 5:
             return None, 'throttled'
-        password_ok = verify_password(password, credential_hash)
-        if not (hmac.compare_digest(username.encode(), expected_user.encode()) and password_ok):
-            conn.execute('UPDATE pilot_login_guard SET attempts=attempts+1 WHERE id=1')
+        stored = credential_hash if reviewer else guard['password_hash']
+        if not verify_password(password, stored):
+            conn.execute(f'UPDATE {table} SET attempts=attempts+1 WHERE {column}=%s', (key,))
             return None, 'invalid'
-        conn.execute('UPDATE pilot_login_guard SET attempts=0,window_started=now() WHERE id=1')
-        conn.execute('DELETE FROM pilot_sessions WHERE expires_at<=now() OR username<>%s OR credential_hash<>%s',
-                     (expected_user, hashlib.sha256(credential_hash.encode()).hexdigest()))
-        # Bound concurrent sessions for this shared account.
-        conn.execute('DELETE FROM pilot_sessions WHERE token_hash IN '
-                     '(SELECT token_hash FROM pilot_sessions ORDER BY expires_at DESC OFFSET 19)')
+        conn.execute(f'UPDATE {table} SET attempts=0,window_started=now() WHERE {column}=%s', (key,))
+        conn.execute('DELETE FROM pilot_sessions WHERE expires_at<=now() OR (username=%s AND credential_hash<>%s)',
+                     (username, fingerprint(stored)))
+        # Bound concurrent sessions per account.
+        conn.execute('DELETE FROM pilot_sessions WHERE token_hash IN (SELECT token_hash FROM pilot_sessions '
+                     'WHERE username=%s ORDER BY expires_at DESC OFFSET 19)', (username,))
         token = secrets.token_urlsafe(32)
         conn.execute('INSERT INTO pilot_sessions(token_hash,username,credential_hash,expires_at) '
                      "VALUES(%s,%s,%s,now()+interval '8 hours')",
-                     (session_hash(token), expected_user, hashlib.sha256(credential_hash.encode()).hexdigest()))
+                     (session_hash(token), username, fingerprint(stored)))
     return token, None
 
 

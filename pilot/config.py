@@ -17,6 +17,10 @@ if AUTH_MODE == 'session':
     from .auth import valid_hash
     if not 1 <= len(PILOT_USER) <= 80 or not valid_hash(PILOT_PASSWORD_HASH):
         raise RuntimeError('Session authentication requires a pilot user and generated password hash')
+# Empty disables signup; anyone with the code can create an account.
+SIGNUP_INVITE_CODE = os.environ.get('SIGNUP_INVITE_CODE', '')
+if SIGNUP_INVITE_CODE and len(SIGNUP_INVITE_CODE) < 16:
+    raise RuntimeError('SIGNUP_INVITE_CODE must have at least 16 characters')
 APP_ORIGIN = os.environ['APP_ORIGIN'].rstrip('/')
 origin = urlparse(APP_ORIGIN)
 if (origin.scheme != 'https' or not origin.hostname or origin.username or origin.password

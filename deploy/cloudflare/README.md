@@ -19,7 +19,7 @@ Workers Paid must be active on the Cloudflare account. Configure the `cloudflare
 | Secret | Value |
 | --- | --- |
 | `CLOUDFLARE_API_TOKEN` | A deploy token with access to Workers scripts, Containers, and the custom domain in the `fizzmoth.dev` zone. |
-| `POLICYPILOT_CLOUDFLARE_SECRETS` | JSON with the reviewer’s `PILOT_PASSWORD_HASH`. The container uses the deployment’s private D1 and R2 bindings. |
+| `POLICYPILOT_CLOUDFLARE_SECRETS` | JSON with the reviewer’s `PILOT_PASSWORD_HASH`. Add `SIGNUP_INVITE_CODE` (16+ characters) to let people create accounts on the sign-in page with that code; without it signup is off; the deploy job applies `pilot/d1-schema.sql` first so the accounts table exists. The container uses the deployment’s private D1 and R2 bindings. |
 
 Run **PolicyPilot checks** on `main` with **Deploy the verified app to policypilot.fizzmoth.dev** selected. Wrangler builds the Dockerfile, which runs the pilot test gate, then uploads the container and binds the custom hostname. The workflow verifies HTTPS, the public demo and anonymous API rejection. Pushes and pull requests run the separate browser suite.
 

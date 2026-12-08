@@ -97,6 +97,7 @@ export class PolicyPilot extends DurableObject {
           APP_ORIGIN: this.env.APP_ORIGIN,
           AUTH_MODE: 'session',
           PILOT_USER: this.env.PILOT_USER,
+          SIGNUP_INVITE_CODE: this.env.SIGNUP_INVITE_CODE ?? '',
           MODEL_OPERATOR: this.env.PILOT_USER,
           DOCUMENT_STORAGE: 'r2-binding',
           INFERENCE_BACKEND: 'disabled',
