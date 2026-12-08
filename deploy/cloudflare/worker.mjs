@@ -79,6 +79,8 @@ export class PolicyPilot extends DurableObject {
 
   async start() {
     const container = this.ctx.container;
+    const bridge = this.ctx.exports.StorageBridge({ props: {} });
+    await container.interceptOutboundHttp(internalHost, bridge);
     if (!container.running) {
       if (!this.env.PILOT_PASSWORD_HASH) {
         throw new Error('PolicyPilot runtime configuration is incomplete');
@@ -102,8 +104,6 @@ export class PolicyPilot extends DurableObject {
         },
       });
     }
-    await container.interceptOutboundHttp(internalHost, this.ctx.exports.StorageBridge());
-    this.storageBridge = true;
     await container.setInactivityTimeout(60_000);
     const port = container.getTcpPort(portNumber);
     const deadline = Date.now() + 60_000;
@@ -111,7 +111,10 @@ export class PolicyPilot extends DurableObject {
       try {
         const result = await port.fetch('http://container/healthz', { signal: AbortSignal.timeout(1500) });
         await result.body?.cancel();
-        if (result.ok) return;
+        if (result.ok) {
+          this.storageBridge = true;
+          return;
+        }
       } catch {
         // The application has not opened its listener or finished migrations yet.
       }
@@ -132,7 +135,9 @@ export class PolicyPilot extends DurableObject {
       const upstream = new Request(url, request);
       upstream.headers.delete('Host');
       return await this.ctx.container.getTcpPort(portNumber).fetch(upstream);
-    } catch {
+    } catch (error) {
+      console.error('PolicyPilot container request failed', error?.name,
+                    String(error?.message ?? '').replace(/[\r\n]/g, ' ').slice(0, 160));
       return Response.json({ detail: 'PolicyPilot is temporarily unavailable.' }, {
         status: 503, headers: { 'Retry-After': '5', 'Cache-Control': 'no-store' },
       });

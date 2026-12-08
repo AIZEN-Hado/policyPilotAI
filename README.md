@@ -1,7 +1,8 @@
 <p align="center"><img src="docs/assets/banner.svg" alt="PolicyPilot banner" width="100%"></p>
 
 <p align="center">
-  <a href="https://policypilot-demo.onrender.com"><b>Hosted workspace</b></a> &middot;
+  <a href="https://policypilot.fizzmoth.dev"><b>Hosted workspace</b></a> &middot;
+  <a href="https://policypilot.fizzmoth.dev/demo#review"><b>Live demo</b></a> &middot;
   <a href="artifacts/policypilot-ui-preview.html"><b>Offline demo</b></a> &middot;
   <a href="docs/assets/policypilot-walkthrough.webm"><b>Video walkthrough</b></a> &middot;
   <a href="deploy/RENDER_IMAGE_DEMO.md">Deploy</a> &middot;
@@ -70,9 +71,9 @@ The reviewer, not the software, decides how to resolve discrepancies. The model 
 
 ## Try a case
 
-Download the [offline demo](artifacts/policypilot-ui-preview.html), open it in your browser, and select **SYN-C003**. The sample has precomputed field results and requires no account. Use the **Documents to collect** case to attach a sample packet and run the simulated review workflow.
+Open [SYN-C003 in the live demo](https://policypilot.fizzmoth.dev/demo#review), or download the [offline demo](artifacts/policypilot-ui-preview.html) and open it in your browser. The sample has precomputed field results and requires no account. Use the **Documents to collect** case to attach a sample packet and run the simulated review workflow.
 
-For live uploads, open the [hosted workspace](https://policypilot-demo.onrender.com) and sign in with the shared reviewer account. Each person with this account sees the same cases. The free instance may take a while to wake from idle. Use the fictional PDFs in [the sample cases](data/synthetic/exemplars).
+For live uploads, open the [hosted workspace](https://policypilot.fizzmoth.dev) and sign in with the shared reviewer account. Each person with this account sees the same cases. The container can take a while to wake from idle. Use the fictional PDFs in [the sample cases](data/synthetic/exemplars).
 
 For a short interview walkthrough on the PDF review release:
 
@@ -87,11 +88,11 @@ The sample cases are `SYN-C001`, `SYN-C002` and `SYN-C003`. See [data/synthetic/
 
 <table>
 <tr><td><b>Web app</b></td><td>FastAPI service in <a href="pilot/">pilot/</a> with a static browser UI and cookie sessions (<code>AUTH_MODE=session</code>)</td></tr>
-<tr><td><b>Database</b></td><td>PostgreSQL 16 for cases, sessions, review state and the storage-cleanup queue; SQL migrations in <a href="pilot/migrations">pilot/migrations</a></td></tr>
-<tr><td><b>Document storage</b></td><td>Private S3-compatible bucket (Cloudflare R2) or local files for development; see <a href="pilot/STORAGE.md">pilot/STORAGE.md</a></td></tr>
+<tr><td><b>Database</b></td><td>Cloudflare D1 for hosted cases, sessions, reviews and storage cleanup. PostgreSQL remains available for local development.</td></tr>
+<tr><td><b>Document storage</b></td><td>Private Cloudflare R2 via a Worker binding, or local files for development. See <a href="pilot/STORAGE.md">pilot/STORAGE.md</a>.</td></tr>
 <tr><td><b>PDF review</b></td><td>Poppler (<code>pdfinfo</code>, <code>pdftotext</code>) for embedded text, Tesseract for flagged pages, rule-based field extraction in <code>pilot/field_rules.py</code></td></tr>
 <tr><td><b>Inference</b></td><td>Disabled (<code>INFERENCE_BACKEND=disabled</code>, <code>PROCESSING_ENABLED=0</code>); processing cannot enter an unserviced queue</td></tr>
-<tr><td><b>Hosting</b></td><td>Docker image on Render (free Singapore web service plus PostgreSQL); image published privately to GHCR</td></tr>
+<tr><td><b>Hosting</b></td><td>FastAPI container on Cloudflare behind a Worker with the <code>policypilot.fizzmoth.dev</code> custom domain.</td></tr>
 </table>
 
 ## Repository layout
@@ -189,7 +190,7 @@ Defined in `pilot/api.py` and `pilot/review_routes.py`. All `/api/cases` routes 
 python -m unittest discover -s pilot/tests -v       # application tests
 python scripts/dev/check.py                         # full local readiness gate
 sh deploy/release_web.sh <github-user>              # preview, tests, image build, in-image gate, GHCR publish
-python deploy/smoke.py https://policypilot-demo.onrender.com --review-fields --case SYN-C003
+python deploy/smoke.py https://policypilot.fizzmoth.dev --review-fields --case SYN-C003
 ```
 
 The smoke test checks authentication, origin rejection, PDF upload, field review, citation offsets, acknowledgement, original-PDF download, case deletion and logout. `SYN-C003` also exercises OCR. An upload-only smoke (without `--review-fields`) does not prove the field-review route is deployed. Recorded results and their limits are in [pilot/VERIFICATION.md](pilot/VERIFICATION.md) and `artifacts/`.
@@ -199,6 +200,8 @@ The [CI workflow](.github/workflows/pilot-ci.yml) runs the release tests and exe
 ## Deployment
 
 The [Cloudflare migration runbook](deploy/cloudflare/README.md) covers the move to `policypilot.fizzmoth.dev` with Cloudflare Containers, D1 and private R2.
+
+### Previous Render release
 
 The existing free Render service keeps its database, bucket, login and storage settings. A release only replaces the image reference.
 
