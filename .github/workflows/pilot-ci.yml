@@ -40,7 +40,7 @@ jobs:
       - name: Install pilot dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-eng tesseract-ocr-hin
+          sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-eng tesseract-ocr-hin postgresql-client
           python -m pip install -r pilot/requirements.txt
       - name: Run API and preview checks
         run: |
@@ -81,6 +81,11 @@ jobs:
           trap 'kill "$pilot_pid"' EXIT
           curl -kfSs --retry 20 --retry-connrefused --retry-delay 1 "$APP_ORIGIN/healthz"
           node deploy/tests/check_live_browser.mjs
+          export POLICYPILOT_SOURCE_DATABASE_URL="$DATABASE_URL"
+          export POLICYPILOT_TARGET_DATABASE_URL="${DATABASE_URL%/*}/pilot_restore"
+          psql "$DATABASE_URL" -c 'CREATE DATABASE pilot_restore'
+          python deploy/cloudflare/migrate_database.py backup "$RUNNER_TEMP/policypilot-test.dump"
+          python deploy/cloudflare/migrate_database.py restore "$RUNNER_TEMP/policypilot-test.dump"
 
   cloudflare:
     needs: pilot

@@ -3,6 +3,7 @@ import argparse
 from contextlib import contextmanager
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 
@@ -51,10 +52,19 @@ def restore(target, archive):
             )
         """).fetchone()[0]:
             raise SystemExit('The destination public schema must be empty.')
-    with pg_service(target) as env:
+    # Managed PostgreSQL databases already have a public schema. Keep its
+    # ownership and settings, and restore only the PolicyPilot objects inside it.
+    entries = subprocess.check_output(['pg_restore', '--list', str(archive)], text=True)
+    public_schema_entry = re.compile(r'^\d+;\s+\d+\s+\d+\s+(?:SCHEMA - public|COMMENT - SCHEMA public)\s')
+    with tempfile.NamedTemporaryFile(mode='w', prefix='policypilot-restore-') as selection, pg_service(target) as env:
+        for line in entries.splitlines():
+            if not public_schema_entry.match(line):
+                selection.write(line + '\n')
+        selection.flush()
         subprocess.run(
             ['pg_restore', '--dbname=service=policypilot_migration', '--no-owner',
-             '--no-privileges', '--single-transaction', '--exit-on-error', str(archive)],
+             '--no-privileges', '--single-transaction', '--exit-on-error',
+             '--use-list', selection.name, str(archive)],
             env=env, check=True,
         )
     with psycopg.connect(target, connect_timeout=10) as connection:
