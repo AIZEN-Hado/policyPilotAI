@@ -16,6 +16,7 @@ permissions:
 
 jobs:
   pilot:
+    if: github.event_name != 'workflow_dispatch' || !inputs.deploy_cloudflare
     runs-on: ubuntu-24.04
     services:
       postgres:
@@ -88,7 +89,6 @@ jobs:
           python deploy/cloudflare/migrate_database.py restore "$RUNNER_TEMP/policypilot-test.dump"
 
   cloudflare:
-    needs: pilot
     if: github.event_name == 'workflow_dispatch' && inputs.deploy_cloudflare && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     environment: cloudflare-production

@@ -21,6 +21,6 @@ Workers Paid must be active on the Cloudflare account. Configure the `cloudflare
 | `CLOUDFLARE_API_TOKEN` | A deploy token with access to Workers scripts, Containers, and the custom domain in the `fizzmoth.dev` zone. |
 | `POLICYPILOT_CLOUDFLARE_SECRETS` | JSON with the reviewer’s `PILOT_PASSWORD_HASH`. The container uses the deployment’s private D1 and R2 bindings. |
 
-Run **PolicyPilot checks** on `main` with **Deploy the verified app to policypilot.fizzmoth.dev** selected. Wrangler builds the Dockerfile, uploads the container and binds the custom hostname. The workflow verifies HTTPS, the public demo and anonymous API rejection.
+Run **PolicyPilot checks** on `main` with **Deploy the verified app to policypilot.fizzmoth.dev** selected. Wrangler builds the Dockerfile, which runs the pilot test gate, then uploads the container and binds the custom hostname. The workflow verifies HTTPS, the public demo and anonymous API rejection. Pushes and pull requests run the separate browser suite.
 
 With the synthetic reviewer account, verify authenticated uploads, both admission-date citations, original PDF download and acknowledgement using SYN-C003. When the new database is serving verified writes, retire the Render web service separately from any backup or source database cleanup.
