@@ -70,6 +70,7 @@ class ReviewDatabase:
         migration = migration.with_name('010_review_tools.sql')
         # SQLite's timestamp DEFAULT syntax requires parentheses around now().
         self.sql.executescript(migration.read_text().replace('DEFAULT now()', 'DEFAULT (now())'))
+        self.sql.executescript(migration.with_name('012_case_owners.sql').read_text())
 
     @contextmanager
     def connect(self):
