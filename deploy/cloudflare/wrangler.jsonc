@@ -11,6 +11,12 @@
     "APP_ORIGIN": "https://policypilot.fizzmoth.dev",
     "PILOT_USER": "reviewer"
   },
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "policypilot",
+    "database_id": "adc9d79e-2501-472f-b714-cdabd00264ee"
+  }],
+  "r2_buckets": [{ "binding": "DOCUMENTS", "bucket_name": "policypilot-staging" }],
   "containers": [{
     "name": "policypilot-web",
     "class_name": "PolicyPilot",

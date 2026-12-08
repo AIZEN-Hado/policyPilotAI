@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from . import config
 from .core import KINDS
 from .db import connect
+from .d1 import ConcurrentWrite
 from .storage import get_storage, materialize
 from psycopg.types.json import Jsonb
 from .pdf_review import pdf_review_available, render_pdf_page, review_documents
@@ -46,6 +47,8 @@ class TemporaryFileResponse(FileResponse):
 async def boundary(request: Request, call_next):
     try:
         response=await authorize(request,call_next)
+    except ConcurrentWrite:
+        response=JSONResponse({'detail':'The workspace changed during this request. Reload and try again.'}, status_code=409)
     except Exception:
         # No request bodies, filenames, model output or exception strings in logs.
         response=JSONResponse({'detail':'Service unavailable. Retry or contact the operator.'},status_code=503)

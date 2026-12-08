@@ -101,7 +101,10 @@ def register_review_routes(app, connect, get_case, actor, review_revision, event
                           Jsonb(previous), actor(request)))
             conn.execute('UPDATE cases SET updated_at=now() WHERE id=%s', (cid,))
             event(conn, cid, 'field_review_' + outcome, actor(request))
-            new_revision = review_revision(get_case(conn, cid))
+            if config.DATABASE_BACKEND == 'd1':
+                new_revision = review_revision({**case, 'updated_at': conn.now})
+            else:
+                new_revision = review_revision(get_case(conn, cid))
         return {'id': str(correction_id), 'status': 'recorded', 'outcome': outcome, 'review_revision': new_revision}
 
     @app.get('/api/cases/{cid}/report', response_class=HTMLResponse)

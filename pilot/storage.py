@@ -73,6 +73,39 @@ class S3Storage:
         self.client.delete_object(Bucket=self.bucket, Key=self.prefix + key(document_id))
 
 
+class BoundR2Storage:
+    def __init__(self):
+        from .d1 import ORIGIN
+        self.origin = ORIGIN
+
+    def put(self, document_id, source):
+        import httpx
+        with source.open('rb') as raw, httpx.Client(trust_env=False, timeout=30) as client:
+            response = client.put(f'{self.origin}/objects/{key(document_id)}', content=raw,
+                                  headers={'Content-Length': str(source.stat().st_size)})
+            response.raise_for_status()
+
+    def read_into(self, document_id, output, limit):
+        import httpx
+        with httpx.Client(trust_env=False, timeout=30) as client, client.stream(
+            'GET', f'{self.origin}/objects/{key(document_id)}',
+        ) as response:
+            response.raise_for_status()
+            if int(response.headers['Content-Length']) > limit:
+                raise ValueError('Stored document exceeds size limit')
+            total = 0
+            for chunk in response.iter_bytes():
+                total += len(chunk)
+                if total > limit:
+                    raise ValueError('Stored document exceeds size limit')
+                output.write(chunk)
+
+    def delete(self, document_id):
+        import httpx
+        with httpx.Client(trust_env=False, timeout=30) as client:
+            client.delete(f'{self.origin}/objects/{key(document_id)}').raise_for_status()
+
+
 def r2_endpoint(account_id):
     if not re.fullmatch(r'[a-fA-F0-9]{32}', account_id):
         raise ValueError('R2 account ID must contain 32 hexadecimal characters')
@@ -84,6 +117,8 @@ def get_storage():
     if backend == 'local':
         from . import config
         return LocalStorage(config.DATA_DIR)
+    if backend == 'r2-binding':
+        return BoundR2Storage()
     if backend not in {'s3', 'r2'}:
         raise ValueError('Unsupported document storage')
     # AWS SDK credential chain: environment or workload credentials, never browser input.

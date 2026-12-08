@@ -198,7 +198,7 @@ The [CI workflow](.github/workflows/pilot-ci.yml) runs the release tests and exe
 
 ## Deployment
 
-The [Cloudflare migration runbook](deploy/cloudflare/README.md) covers the move to `policypilot.fizzmoth.dev` with Cloudflare Containers, PostgreSQL and private R2.
+The [Cloudflare migration runbook](deploy/cloudflare/README.md) covers the move to `policypilot.fizzmoth.dev` with Cloudflare Containers, D1 and private R2.
 
 The existing free Render service keeps its database, bucket, login and storage settings. A release only replaces the image reference.
 

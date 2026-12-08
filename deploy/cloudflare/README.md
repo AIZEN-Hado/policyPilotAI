@@ -1,17 +1,16 @@
 # PolicyPilot Cloudflare migration
 
-The target is `https://policypilot.fizzmoth.dev`. Cloudflare runs one named container for the reviewer workspace. PostgreSQL holds case and review data, and R2 continues to hold the original PDFs. The public synthetic demo and video come from the same image as the private workspace.
+The target is `https://policypilot.fizzmoth.dev`. Cloudflare runs one named container for the reviewer workspace. D1 holds case and review data, and the existing `policypilot-staging` R2 bucket holds original PDFs. The public synthetic demo and video come from the same image as the private workspace.
 
-## Copy the database before deploying
+## Import the existing data
 
-Use the Render external connection string for the source and a direct connection to a fresh PostgreSQL 16 or newer database for the target. Set `POLICYPILOT_SOURCE_DATABASE_URL` and `POLICYPILOT_TARGET_DATABASE_URL` through a secret store in a shell with the pilot dependencies and PostgreSQL client tools installed. Use TLS for both remote connections.
+Apply `pilot/d1-schema.sql` to the empty `policypilot` D1 database. While the source workspace is quiet, take a fresh Render snapshot of the tables listed in `deploy/cloudflare/d1-import.py`. The import checks the schema and table relationships locally and aborts on a populated or previously imported workspace.
 
 ```sh
-python deploy/cloudflare/migrate_database.py backup /secure/backup/policypilot.dump
-python deploy/cloudflare/migrate_database.py restore /secure/backup/policypilot.dump
+python deploy/cloudflare/d1-import.py /secure/backup/render-snapshot.json > /secure/backup/d1-import.sql
 ```
 
-Take the final backup during a quiet window when the existing workspace has stopped accepting writes. The archive excludes old login sessions because reviewers will sign in again on the new domain. The restore uses one database transaction, requires an empty public schema, and reports the case and document counts. Keep the private archive and compare the counts against Render before routing traffic. Keep the existing R2 bucket and object keys so the restored document records resolve to the same PDFs.
+Apply the generated SQL in a single D1 batch. Keep the PostgreSQL archive as a recovery copy, and compare case, document, and review counts before routing traffic. Reviewers sign in again on the new domain.
 
 ## Deploy through GitHub Actions
 
@@ -20,8 +19,8 @@ Workers Paid must be active on the Cloudflare account. Configure the `cloudflare
 | Secret | Value |
 | --- | --- |
 | `CLOUDFLARE_API_TOKEN` | A deploy token with access to Workers scripts, Containers, and the custom domain in the `fizzmoth.dev` zone. |
-| `POLICYPILOT_CLOUDFLARE_SECRETS` | JSON with `DATABASE_URL` for the target, `PILOT_PASSWORD_HASH`, `R2_ACCOUNT_ID`, `S3_BUCKET`, `AWS_ACCESS_KEY_ID`, and `AWS_SECRET_ACCESS_KEY`. Use bucket-scoped R2 credentials. |
+| `POLICYPILOT_CLOUDFLARE_SECRETS` | JSON with the reviewer’s `PILOT_PASSWORD_HASH`. The container uses the deployment’s private D1 and R2 bindings. |
 
-Run **PolicyPilot checks** on `main` with **Deploy the verified app to policypilot.fizzmoth.dev** selected. Wrangler builds the existing Dockerfile, uploads the container and binds the custom hostname. On startup the app applies any pending database migrations. The workflow then verifies HTTPS, the public demo and anonymous API rejection.
+Run **PolicyPilot checks** on `main` with **Deploy the verified app to policypilot.fizzmoth.dev** selected. Wrangler builds the Dockerfile, uploads the container and binds the custom hostname. The workflow verifies HTTPS, the public demo and anonymous API rejection.
 
 With the synthetic reviewer account, verify authenticated uploads, both admission-date citations, original PDF download and acknowledgement using SYN-C003. When the new database is serving verified writes, retire the Render web service separately from any backup or source database cleanup.

@@ -1,7 +1,10 @@
 import os
 from pathlib import Path
 from urllib.parse import urlparse
-DATABASE_URL = os.environ['DATABASE_URL']
+DATABASE_BACKEND = os.environ.get('DATABASE_BACKEND', 'postgres')
+if DATABASE_BACKEND not in {'postgres', 'd1'}:
+    raise RuntimeError('Unsupported database backend')
+DATABASE_URL = os.environ['DATABASE_URL'] if DATABASE_BACKEND == 'postgres' else None
 AUTH_MODE = os.environ.get('AUTH_MODE', 'proxy')
 if AUTH_MODE not in {'proxy', 'session'}:
     raise RuntimeError('Unsupported authentication mode')
@@ -30,6 +33,8 @@ INFERENCE_BACKEND = os.environ.get('INFERENCE_BACKEND', 'disabled')
 if INFERENCE_BACKEND not in {'disabled','ollama','openai'}:
     INFERENCE_BACKEND = 'disabled'
 PROCESSING_ENABLED = os.environ.get('PROCESSING_ENABLED')=='1' and INFERENCE_BACKEND!='disabled'
+if DATABASE_BACKEND == 'd1' and PROCESSING_ENABLED:
+    raise RuntimeError('The D1 pilot supports the PDF review workflow')
 MODEL_BASE_URL = os.environ.get('MODEL_BASE_URL','')
 MODEL_API_KEY = os.environ.get('MODEL_API_KEY','')
 if INFERENCE_BACKEND=='openai':

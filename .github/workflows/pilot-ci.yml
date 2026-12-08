@@ -112,9 +112,7 @@ jobs:
           secrets_file="$(mktemp "$RUNNER_TEMP/policy-secrets.XXXXXX.json")"
           trap 'rm -f "$secrets_file"' EXIT
           printf '%s' "$POLICYPILOT_CLOUDFLARE_SECRETS" > "$secrets_file"
-          jq -e 'type == "object" and
-            ([.DATABASE_URL, .PILOT_PASSWORD_HASH, .R2_ACCOUNT_ID, .S3_BUCKET, .AWS_ACCESS_KEY_ID, .AWS_SECRET_ACCESS_KEY]
-            | all(type == "string" and length > 0))' "$secrets_file" > /dev/null
+          jq -e 'type == "object" and (.PILOT_PASSWORD_HASH | type == "string" and length > 0)' "$secrets_file" > /dev/null
           npx --yes wrangler@4.171.0 deploy --config deploy/cloudflare/wrangler.jsonc --secrets-file "$secrets_file"
       - name: Verify HTTPS and the synthetic demo
         run: |
