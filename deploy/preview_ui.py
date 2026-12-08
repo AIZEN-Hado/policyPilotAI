@@ -1,4 +1,5 @@
 """Build standalone workspace and sign-in previews using checked synthetic exemplars."""
+import argparse
 import base64
 import hashlib
 import json
@@ -11,7 +12,7 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 STATIC = ROOT / 'pilot/static'
 sys.path.insert(0, str(ROOT))
-from pilot.pdf_review import pdf_review_available, review_documents
+from pilot.pdf_review import pdf_review_available, render_pdf_page, review_documents
 from pilot.storage import LocalStorage
 
 POLICY = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
@@ -21,7 +22,7 @@ KINDS = {'01_schedule.pdf': 'schedule', '02_wording.pdf': 'policy', '04_claim_fo
 
 
 def packet(case):
-    documents, originals = [], {}
+    documents, originals, page_images = [], {}, {}
     with tempfile.TemporaryDirectory(prefix='preview-packet-') as directory:
         storage = LocalStorage(directory)
         for name, kind in KINDS.items():
@@ -33,7 +34,14 @@ def packet(case):
             documents.append({'id': doc_id, 'kind': kind, 'filename': name, 'bytes': len(pdf),
                               'sha256': hashlib.sha256(pdf).hexdigest()})
         result = review_documents(documents, storage, max_file=10 * 1024 * 1024, max_pages=20)
-    return {'documents': documents, 'originals': originals, 'result': result}
+        for document in documents:
+            doc_id = document['id']
+            source = ROOT / 'data/synthetic/exemplars' / case / document['filename']
+            page_images[doc_id] = {
+                page['page']: base64.b64encode(render_pdf_page(source, page['page'])).decode('ascii')
+                for page in document['pages']
+            }
+    return {'documents': documents, 'originals': originals, 'page_images': page_images, 'result': result}
 
 
 def inline(page):
@@ -43,6 +51,10 @@ def inline(page):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output-dir', type=Path, default=ROOT / 'artifacts')
+    parser.add_argument('--hosted', action='store_true', help='Link to the real login page.')
+    args = parser.parse_args()
     if not pdf_review_available():
         raise SystemExit('Preview generation needs prlimit, pdfinfo and pdftotext on PATH. '
                          'The generated HTML opens offline without these tools.')
@@ -51,6 +63,8 @@ def main():
     page = re.sub(r'<script src="/[a-z.-]+" defer></script>', '', page)
     controls = '''<aside class="preview-notice"><span><strong>Offline preview</strong> · Synthetic PDFs with precomputed fields. Changes last until reload.</span>
 <div class="preview-links"><a href="./policypilot-login-preview.html">Sign-in preview</a><button class="textbutton" id="preview-reset">Reset preview</button></div></aside>'''
+    if args.hosted:
+        controls = controls.replace('./policypilot-login-preview.html">Sign-in preview', '/login">Reviewer sign-in')
     page = page.replace('<main id="main" tabindex="-1">', '<main id="main" tabindex="-1">' + controls)
     form = '''<section id="preview-attach" class="upload">
 <p class="small">Try the review with five synthetic PDFs from case SYN-C003.</p>
@@ -62,13 +76,16 @@ def main():
     scripts = [(ROOT / 'deploy/ui_preview.js').read_text(), *((STATIC / name).read_text() for name in scripts)]
     page = page.replace('</body>', '<script type="application/json" id="sample-packets">' + data + '</script>'
                         + ''.join('<script>' + script + '</script>' for script in scripts) + '</body>')
-    output = ROOT / 'artifacts/policypilot-ui-preview.html'
-    output.parent.mkdir(exist_ok=True)
+    output = args.output_dir / 'policypilot-ui-preview.html'
+    output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(page)
+    if args.hosted:
+        return
     login = inline((STATIC / 'login.html').read_text())
     login = login.replace('<script src="/login.js" defer></script>', '')
     login = login.replace('<form id="login-form">', '<p class="preview-notice">Offline sign-in preview. Use fictional credentials.</p><form id="login-form">')
     login = login.replace('class="login-brand" href="/"', 'class="login-brand" href="./policypilot-ui-preview.html"')
+    login = login.replace('href="/demo#review"', 'href="./policypilot-ui-preview.html#review"')
     login = login.replace('</body>', '''<script>
  document.getElementById('login-form').onsubmit=event=>{
   event.preventDefault();event.target.reset();location.href='./policypilot-ui-preview.html';

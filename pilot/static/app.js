@@ -26,6 +26,7 @@ const fieldReasons = {
 let fieldSnapshot = null;
 let navigationVersion = 0;
 let requestedCase = null;
+let previewPage = null;
 const markupCache = new Map();
 function setMarkup(id, html) {
  if(markupCache.get(id) === html) return;
@@ -112,6 +113,7 @@ async function openCase(id){
  const changingCase=active?.id!==id;
  if(changingCase){
   selected=null;
+  previewPage=null;
   $('upload-form').reset();
  }
  active=row;
@@ -186,6 +188,15 @@ function renderCase(){
 }
 function renderSource(){
  const doc=active.documents.find(d=>d.id===selected);
+ if(previewPage?.documentId!==doc?.id || !doc?.pages?.some(page=>page.page===previewPage?.number)) {
+  previewPage=null;
+  if(!$('source-preview').hidden) {
+   const image=$('source-preview-image');
+   image.onload=image.onerror=null;
+   image.removeAttribute('src');
+   $('source-preview').hidden=true;
+  }
+ }
  $('download').hidden=!doc;
  if(!doc){
   $('source-title').textContent='Select a document';
@@ -213,6 +224,7 @@ async function back(){
  clearTimeout(poll);
  active=null;
  selected=null;
+ previewPage=null;
  document.dispatchEvent(new CustomEvent('policy:case',{detail:null}));
  $('detail').hidden=true;
  $('overview').hidden=false;
@@ -227,6 +239,7 @@ $('home').onclick=safely(back);$('back').onclick=safely(back);$('search').oninpu
 $('case-list').onclick=safely(async e=>{const b=e.target.closest('[data-case]');if(b){message('');await openCase(b.dataset.case);}});
 $('documents').onclick=e=>{const b=e.target.closest('[data-doc]');if(b){
  selected=b.dataset.doc;
+ previewPage=null;
  renderCase();
  $('source-title').focus();
 }};
@@ -235,17 +248,26 @@ function openEvidenceCitation(event) {
  if(citation) focusSource(citation.dataset.evidence,Number(citation.dataset.page));
 }
 function focusSource(documentId,page){
- if(!active?.documents.some(doc=>doc.id===documentId)) return;
+ const doc=active?.documents.find(doc=>doc.id===documentId);
+ if(!doc) return;
  selected=documentId;
+ const hasPage=Number.isInteger(page) && doc.pages?.some(source=>source.page===page);
+ previewPage=hasPage ? {documentId, number:page} : null;
  renderCase();
- if(Number.isInteger(page) && page > 0) {
-  const sourcePage = document.getElementById('page-' + page);
-  if(sourcePage) {
-   sourcePage.tabIndex = -1;
-   sourcePage.focus({preventScroll:true});
-   sourcePage.scrollIntoView({block:'nearest'});
-   return;
-  }
+ if(hasPage) {
+  const title=$('source-preview-title'), status=$('source-preview-status'), image=$('source-preview-image');
+  title.textContent=`Original PDF · Page ${page}`;
+  image.alt=`${doc.filename}, page ${page}`;
+  image.hidden=true;
+  status.textContent='Loading original page…';
+  image.onload=()=>{image.hidden=false;status.textContent='';};
+  image.onerror=()=>{image.hidden=true;status.textContent='Preview unavailable. Download the original PDF to verify this page.';};
+  const url=`/api/cases/${encodeURIComponent(active.id)}/documents/${encodeURIComponent(documentId)}/pages/${page}`;
+  image.src=window.policyPreviewPage ? window.policyPreviewPage(active.id,documentId,page) : url;
+  $('source-preview').hidden=false;
+  title.focus({preventScroll:true});
+  title.scrollIntoView({block:'nearest'});
+  return;
  }
  $('source-title').focus();
 }

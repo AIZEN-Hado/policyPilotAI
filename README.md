@@ -2,6 +2,8 @@
 
 <p align="center">
   <a href="https://policypilot-demo.onrender.com"><b>Hosted workspace</b></a> &middot;
+  <a href="artifacts/policypilot-ui-preview.html"><b>Offline demo</b></a> &middot;
+  <a href="docs/assets/policypilot-walkthrough.webm"><b>Video walkthrough</b></a> &middot;
   <a href="deploy/RENDER_IMAGE_DEMO.md">Deploy</a> &middot;
   <a href="docs/SYNTHETIC_DATA_SPEC.md">Synthetic data</a> &middot;
   <a href="docs/SPECIALIST_NETWORK_PLAN.md">Evaluation</a>
@@ -25,6 +27,7 @@ PolicyPilot is a web application for reviewing **synthetic** health insurance cl
 
 - [What it does](#what-it-does)
 - [How it works](#how-it-works)
+- [Demo video](#demo-video)
 - [Try a case](#try-a-case)
 - [Architecture](#architecture)
 - [Repository layout](#repository-layout)
@@ -61,15 +64,21 @@ The reviewer, not the software, decides how to resolve discrepancies. The model 
 4. **Follow citations** back to the page and original text for each field.
 5. **Record acknowledgement** once the evidence has been checked.
 
+## Demo video
+
+[Watch or download the video](docs/assets/policypilot-walkthrough.webm). It opens **SYN-C003**, follows both admission-date citations to the original pages, downloads a PDF, and records the acknowledgement.
+
 ## Try a case
 
-Open the [hosted workspace](https://policypilot-demo.onrender.com) and sign in with the shared reviewer account. Each person with this account sees the same cases. The free instance may take a while to wake from idle. Use the fictional PDFs in [the sample cases](data/synthetic/exemplars).
+Download the [offline demo](artifacts/policypilot-ui-preview.html), open it in your browser, and select **SYN-C003**. The sample has precomputed field results and requires no account. Use the **Documents to collect** case to attach a sample packet and run the simulated review workflow.
+
+For live uploads, open the [hosted workspace](https://policypilot-demo.onrender.com) and sign in with the shared reviewer account. Each person with this account sees the same cases. The free instance may take a while to wake from idle. Use the fictional PDFs in [the sample cases](data/synthetic/exemplars).
 
 For a short interview walkthrough on the PDF review release:
 
 1. Create a case for **SYN-C003**. Enter a short description of the admission-date discrepancy.
 2. Attach `04_claim_form.pdf` as **Claim form** and `05_discharge.pdf` as **Discharge summary**. Attach `01_schedule.pdf` as **Policy schedule** and `02_wording.pdf` as **Policy wording** for policy details. The hospital bill includes a page that needs a visual check.
-3. Select **Review PDF fields**. Expand **Admission date** and follow both page citations. The two documents disagree, so the field has no resolved value.
+3. Select **Review PDF fields**. Expand **Admission date** and follow both citations to display the original PDF pages in the evidence panel. The two documents disagree, so the field has no resolved value.
 4. Search a phrase from the wording or schedule to find the relevant page. Use **Download original** to inspect the PDF, then record your review.
 
 The sample cases are `SYN-C001`, `SYN-C002` and `SYN-C003`. See [data/synthetic/README.md](data/synthetic/README.md) for what each covers.
@@ -133,7 +142,7 @@ python deploy/preview_ui.py
 # open artifacts/policypilot-ui-preview.html
 ```
 
-The preview uses illustrative case records. Generating it needs `prlimit`, `pdfinfo` and `pdftotext` on `PATH`; the generated HTML opens offline without them.
+The preview uses illustrative case records. Generating it needs `prlimit`, `pdfinfo`, `pdftotext` and `pdftoppm` on `PATH`; the generated HTML opens offline without them.
 
 ## Configuration
 
@@ -167,6 +176,7 @@ Defined in `pilot/api.py` and `pilot/review_routes.py`. All `/api/cases` routes 
 | GET / DELETE | `/api/cases/{id}` | Read or delete a case |
 | PUT | `/api/cases/{id}/documents` | Upload a PDF |
 | GET | `/api/cases/{id}/documents/{did}` | Download the original PDF |
+| GET | `/api/cases/{id}/documents/{did}/pages/{page}` | Display one original PDF page as an image |
 | POST | `/api/cases/{id}/pdf-review` | Run the field review with citations |
 | POST | `/api/cases/{id}/review` | Record the reviewer acknowledgement |
 | POST | `/api/cases/{id}/corrections` | Record a reviewer correction |
@@ -184,7 +194,11 @@ python deploy/smoke.py https://policypilot-demo.onrender.com --review-fields --c
 
 The smoke test checks authentication, origin rejection, PDF upload, field review, citation offsets, acknowledgement, original-PDF download, case deletion and logout. `SYN-C003` also exercises OCR. An upload-only smoke (without `--review-fields`) does not prove the field-review route is deployed. Recorded results and their limits are in [pilot/VERIFICATION.md](pilot/VERIFICATION.md) and `artifacts/`.
 
+The [CI workflow](.github/workflows/pilot-ci.yml) runs the release tests and exercises case creation, uploads, both original-page previews and persisted acknowledgement in Chromium against PostgreSQL. Its manual deployment job builds and publishes the Cloudflare release from the main branch.
+
 ## Deployment
+
+The [Cloudflare migration runbook](deploy/cloudflare/README.md) covers the move to `policypilot.fizzmoth.dev` with Cloudflare Containers, PostgreSQL and private R2.
 
 The existing free Render service keeps its database, bucket, login and storage settings. A release only replaces the image reference.
 
@@ -196,6 +210,8 @@ The existing free Render service keeps its database, bucket, login and storage s
 Full steps: [deploy/RENDER_IMAGE_DEMO.md](deploy/RENDER_IMAGE_DEMO.md). `render-demo.yaml` describes the free web and database topology; `render.yaml` is a historical paid web/worker layout. Do not apply either just to update the running service. A single-VPS Docker Compose and Caddy setup is in `deploy/` ([HOSTINGER_RUNBOOK.md](deploy/HOSTINGER_RUNBOOK.md)).
 
 ## Research and evaluation
+
+The [PDF review benchmark](evaluation/pdf_review/README.md) exercises the six fields, their cited pages and a lower-resolution scanned schedule through the web app's production parser.
 
 `specialists/` holds two small task-specific networks, an exact-span field extractor and an evidence ranker, built to avoid depending on a language model. On the frozen English test split of the first checkpoint, the span extractor scored 17.7% exact-span F1 against 0% for the rules, and the ranker scored 75% top-1 against 25%. The plan states that field extraction needs substantial improvement before use in the app, and no specialist or model inference is enabled in the deployed service. Evaluation protocol and results: [docs/SPECIALIST_NETWORK_PLAN.md](docs/SPECIALIST_NETWORK_PLAN.md) and [docs/PHASE_0_EVALUATION_PROTOCOL.md](docs/PHASE_0_EVALUATION_PROTOCOL.md). Generated labels share semantic rules, which limits how far the results generalize.
 

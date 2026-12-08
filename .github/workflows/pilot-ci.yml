@@ -1,0 +1,120 @@
+name: PolicyPilot checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      deploy_cloudflare:
+        description: Deploy the verified app to policypilot.fizzmoth.dev
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  pilot:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: pilot
+          POSTGRES_USER: pilot
+          POSTGRES_PASSWORD: pilot-ci-only
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U pilot" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pilot/requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pilot dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-eng tesseract-ocr-hin
+          python -m pip install -r pilot/requirements.txt
+      - name: Run API and preview checks
+        run: |
+          python scripts/dev/check.py
+          python deploy/preview_ui.py
+          python -m unittest discover -s deploy/tests -v
+          node deploy/tests/check_ui.mjs
+          node deploy/tests/check_evidence_search.mjs
+          node deploy/tests/check_review_tools.mjs
+          python evaluation/pdf_review/score.py > "$RUNNER_TEMP/policypilot-pdf-review.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pdf-review-benchmark
+          path: ${{ runner.temp }}/policypilot-pdf-review.json
+      - name: Install Chromium for the pilot smoke test
+        run: |
+          npm install --prefix "$RUNNER_TEMP/policypilot-browser" --no-save --no-package-lock playwright@1.57.0
+          "$RUNNER_TEMP/policypilot-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Run browser smoke against PostgreSQL
+        env:
+          APP_ORIGIN: https://localhost:8443
+          AUTH_MODE: session
+          DATABASE_URL: postgresql://pilot:pilot-ci-only@127.0.0.1:5432/pilot
+          DOCUMENT_STORAGE: local
+          PILOT_BROWSER_PASSWORD: synthetic-ci-reviewer-only
+          PILOT_USER: reviewer
+        run: |
+          export DATA_DIR="$RUNNER_TEMP/policypilot-documents"
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/policypilot-browser/node_modules/playwright"
+          export PILOT_PASSWORD_HASH="$(python -c 'import os; from pilot.auth import password_hash; print(password_hash(os.environ["PILOT_BROWSER_PASSWORD"]))')"
+          python -m pilot.migrate
+          python deploy/preview_ui.py --hosted --output-dir pilot/demo
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' \
+            -keyout "$RUNNER_TEMP/pilot-key.pem" -out "$RUNNER_TEMP/pilot-cert.pem"
+          python -m uvicorn pilot.api:app --host 127.0.0.1 --port 8443 \
+            --ssl-keyfile "$RUNNER_TEMP/pilot-key.pem" --ssl-certfile "$RUNNER_TEMP/pilot-cert.pem" &
+          pilot_pid=$!
+          trap 'kill "$pilot_pid"' EXIT
+          curl -kfSs --retry 20 --retry-connrefused --retry-delay 1 "$APP_ORIGIN/healthz"
+          node deploy/tests/check_live_browser.mjs
+
+  cloudflare:
+    needs: pilot
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy_cloudflare && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: cloudflare-production
+    concurrency: policypilot-cloudflare-production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build and deploy the container
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          POLICYPILOT_CLOUDFLARE_SECRETS: ${{ secrets.POLICYPILOT_CLOUDFLARE_SECRETS }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          test -n "$POLICYPILOT_CLOUDFLARE_SECRETS"
+          umask 077
+          secrets_file="$(mktemp "$RUNNER_TEMP/policy-secrets.XXXXXX.json")"
+          trap 'rm -f "$secrets_file"' EXIT
+          printf '%s' "$POLICYPILOT_CLOUDFLARE_SECRETS" > "$secrets_file"
+          jq -e 'type == "object" and
+            ([.DATABASE_URL, .PILOT_PASSWORD_HASH, .R2_ACCOUNT_ID, .S3_BUCKET, .AWS_ACCESS_KEY_ID, .AWS_SECRET_ACCESS_KEY]
+            | all(type == "string" and length > 0))' "$secrets_file" > /dev/null
+          npx --yes wrangler@4.171.0 deploy --config deploy/cloudflare/wrangler.jsonc --secrets-file "$secrets_file"
+      - name: Verify HTTPS and the synthetic demo
+        run: |
+          origin=https://policypilot.fizzmoth.dev
+          curl -fsS --retry 12 --retry-all-errors --retry-delay 5 --max-time 80 "$origin/healthz" | jq -e '.status == "ok"'
+          curl -fsS --max-time 80 "$origin/demo" -o "$RUNNER_TEMP/pilot-demo.html"
+          grep -q 'Offline preview' "$RUNNER_TEMP/pilot-demo.html"
+          test "$(curl -sS --max-time 80 -o /dev/null -w '%{http_code}' "$origin/api/cases")" = 401

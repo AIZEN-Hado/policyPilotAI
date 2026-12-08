@@ -159,6 +159,22 @@ class PdfReviewRouteTests(unittest.TestCase):
         self.assertEqual(response.json(), {'state': 'ready'})
         return self.detail(case)
 
+    def test_original_page_preview_is_scoped_and_renders_the_requested_page(self):
+        case = self.case()
+        second_case = self.case()
+        document = self.upload(case, 'claim_form', 'claim.pdf',
+                               synthetic_pdf(['Admission: 2026-10-02'], ['Discharge: 2026-10-07']))
+        path = f'/documents/{document}/pages/'
+        first = self.client.get(case + path + '1')
+        second = self.client.get(case + path + '2')
+        self.assertEqual((first.status_code, second.status_code), (200, 200))
+        self.assertEqual(first.headers['content-type'], 'image/jpeg')
+        self.assertTrue(first.content.startswith(b'\xff\xd8'))
+        self.assertNotEqual(first.content, second.content)
+        self.assertEqual(self.client.get(second_case + path + '1').status_code, 404)
+        self.assertEqual(self.client.get(case + path + '0').status_code, 422)
+        self.assertEqual(self.client.get(case + path + '3').status_code, 422)
+
     @patch('pilot.pdf_review.ocr_available', return_value=False)
     def test_conflicting_dates_cite_case_scoped_pages_and_image_is_flagged(self, _ocr_available):
         case = self.case()

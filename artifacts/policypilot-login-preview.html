@@ -62,6 +62,24 @@ dialog h3 + p { margin-top: .5rem; }
   .primary, .secondary { transition: none; }
   .primary:active:not(:disabled), .secondary:active:not(:disabled) { transform: none; }
 }
+.source-preview {
+  margin: 0 0 1rem;
+  padding: .75rem;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  background: var(--paper);
+}
+.source-preview figcaption { font-weight: 600; }
+#source-preview-status:empty { display: none; }
+.source-preview img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: .5rem;
+  border: 1px solid var(--line);
+  background: white;
+}
+.source-preview img[hidden] { display: none; }
 </style>
   <style>:root {
   color-scheme: light;
@@ -270,6 +288,7 @@ details[open] > summary.field-heading::before { transform: rotate(90deg); }
       <p id="login-error" class="error" role="alert" hidden></p>
       <button class="primary" id="sign-in" type="submit">Sign in</button>
     </form>
+    <p class="small"><a href="./policypilot-ui-preview.html#review">Try a synthetic case without signing in</a></p>
     <p class="small login-note">Use synthetic documents only. Reviewers with this login can access every case in the workspace.</p>
   </main>
 <script>

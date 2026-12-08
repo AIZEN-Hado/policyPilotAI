@@ -1,0 +1,26 @@
+{
+  "SYN-C001": {
+    "POLICY_ID": ["found", "SYN-P101", [["01_schedule.pdf", 1, "SYN-P101"]]],
+    "MEMBER_ID": ["found", "SYN-M101", [["01_schedule.pdf", 1, "SYN-M101"]]],
+    "ADMISSION_DATE": ["found", "2026-08-12", [["04_claim_form.pdf", 1, "2026-08-12"], ["05_discharge.pdf", 1, "2026-08-12"]]],
+    "DISCHARGE_DATE": ["found", "2026-08-15", [["04_claim_form.pdf", 1, "2026-08-15"], ["05_discharge.pdf", 1, "2026-08-15"]]],
+    "ROOM_LIMIT": ["missing", null, []],
+    "SUM_INSURED": ["found", "500000.00", [["01_schedule.pdf", 1, "500000.00"]]]
+  },
+  "SYN-C002": {
+    "POLICY_ID": ["found", "SYN-P202", [["01_schedule.pdf", 1, "SYN-P202"]]],
+    "MEMBER_ID": ["found", "SYN-M202-A", [["01_schedule.pdf", 1, "SYN-M202-A"]]],
+    "ADMISSION_DATE": ["found", "2026-09-07", [["04_claim_form.pdf", 1, "2026-09-07"], ["05_discharge.pdf", 1, "2026-09-07"]]],
+    "DISCHARGE_DATE": ["found", "2026-09-10", [["04_claim_form.pdf", 1, "2026-09-10"], ["05_discharge.pdf", 1, "2026-09-10"]]],
+    "ROOM_LIMIT": ["conflicting", null, [["01_schedule.pdf", 1, "4000.00"], ["03_endorsement.pdf", 1, "6000.00"]]],
+    "SUM_INSURED": ["found", "1000000.00", [["01_schedule.pdf", 1, "1000000.00"]]]
+  },
+  "SYN-C003": {
+    "POLICY_ID": ["found", "SYN-P303", [["01_schedule.pdf", 1, "SYN-P303"]]],
+    "MEMBER_ID": ["found", "SYN-M303-A", [["01_schedule.pdf", 1, "SYN-M303-A"]]],
+    "ADMISSION_DATE": ["conflicting", null, [["04_claim_form.pdf", 1, "2026-10-02"], ["05_discharge.pdf", 1, "2026-10-03"]]],
+    "DISCHARGE_DATE": ["found", "2026-10-07", [["04_claim_form.pdf", 1, "2026-10-07"], ["05_discharge.pdf", 1, "2026-10-07"]]],
+    "ROOM_LIMIT": ["found", "4000.00", [["01_schedule.pdf", 1, "4000.00"]]],
+    "SUM_INSURED": ["found", "1000000.00", [["01_schedule.pdf", 1, "1000000.00"]]]
+  }
+}

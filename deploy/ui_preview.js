@@ -15,6 +15,11 @@
   sampleCase('syn-c001', 'SYN-C001 · Hospitalization review', 'Check the schedule, identifiers and admission dates in this synthetic claim.', 'SYN-C001'),
   sampleCase('syn-c004', 'SYN-C004 · Documents to collect', 'Attach the synthetic sample packet to try reviewing PDF fields.', null),
  ];
+ window.policyPreviewPage = (caseId, documentId, page) => {
+  const packet = cases.find(row=>row.id===caseId)?.packet;
+  const image = packets[packet]?.page_images?.[documentId]?.[page];
+  return image ? 'data:image/jpeg;base64,'+image : 'data:image/jpeg;base64,';
+ };
  const reply = (data,status=200) => Promise.resolve(new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}}));
  function record(row, action) {
   row.events.unshift({action, actor:'Preview reviewer', created_at:new Date().toISOString()});

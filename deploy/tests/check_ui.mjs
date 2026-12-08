@@ -10,7 +10,8 @@ let focused=null;
 function node(id) {
  return {id,hidden:false,disabled:false,value:id==='state-filter'?'all':'',dataset:{},textContent:'',innerHTML:'',className:'',
   replaceChildren(){this.innerHTML='';},focus(){focused=this.id;},scrollIntoView(){this.scrolled=true;},
-  showModal(){this.open=true;},close(){this.open=false;},reset(){this.didReset=true;},addEventListener(){}};
+  showModal(){this.open=true;},close(){this.open=false;},reset(){this.didReset=true;},addEventListener(){},
+  removeAttribute(name){delete this[name];}};
 }
 for(const match of html.matchAll(/\bid="([^"]+)"/g)) {
  assert(!nodes.has(match[1]),'Duplicate ID '+match[1]);nodes.set(match[1],node(match[1]));
@@ -59,14 +60,16 @@ assert.match(nodes.get('download').href,/^data:application\/pdf;base64,JVBER/);
 const discharge=run("active.documents.find(doc=>doc.kind==='discharge').id");
 context.citation={target:{closest(){return {dataset:{evidence:discharge,page:'1'}};}}};
 run('openEvidenceCitation(citation)');
-assert.equal(focused,'page-1');
+assert.equal(focused,'source-preview-title');
 assert.match(nodes.get('source-content').innerHTML,/2026-10-03/);
-assert(nodes.get('page-1').scrolled);
+assert(nodes.get('source-preview-title').scrolled);
+assert.match(nodes.get('source-preview-image').src,/^data:image\/jpeg;base64,\/9j\//);
 // Unchanged polls must not replace the user's expanded/collapsed field markup.
 nodes.get('review-fields').innerHTML='user-expanded-state';run('renderCase()');
 assert.equal(nodes.get('review-fields').innerHTML,'user-expanded-state');
 await run("openCase('syn-c004')");
 assert(nodes.get('review-fields').hidden);
+assert(nodes.get('source-preview').hidden);
 assert.match(nodes.get('source-content').innerHTML,/No source pages yet/);
 assert.match(nodes.get('result').innerHTML,/No documents to review/);
 assert(!nodes.get('source-content').innerHTML.includes('2026-10-03'));

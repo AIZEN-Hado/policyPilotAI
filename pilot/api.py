@@ -8,7 +8,7 @@ import threading
 from datetime import UTC
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request, BackgroundTasks
+from fastapi import FastAPI, HTTPException, Path as PathParameter, Request, BackgroundTasks
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
@@ -19,7 +19,7 @@ from .core import KINDS
 from .db import connect
 from .storage import get_storage, materialize
 from psycopg.types.json import Jsonb
-from .pdf_review import pdf_review_available, review_documents
+from .pdf_review import pdf_review_available, render_pdf_page, review_documents
 from .extract import ExtractionError
 from . import auth
 from .inference import connection_status
@@ -29,6 +29,7 @@ from .review_tools import record_review_snapshot
 
 app = FastAPI(title='PolicyPilot private pilot', docs_url=None, redoc_url=None, openapi_url=None)
 STATIC = Path(__file__).parent/'static'
+DEMO = Path(__file__).parent/'demo'
 
 class TemporaryFileResponse(FileResponse):
     def __init__(self, document, path, **kwargs):
@@ -52,7 +53,7 @@ async def boundary(request: Request, call_next):
     response.headers['X-Content-Type-Options']='nosniff'
     response.headers['Referrer-Policy']='no-referrer'
     response.headers['Strict-Transport-Security']='max-age=31536000'
-    response.headers['Content-Security-Policy']="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'"
+    response.headers.setdefault('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'")
     return response
 
 async def authorize(request,call_next):
@@ -60,7 +61,7 @@ async def authorize(request,call_next):
         return JSONResponse({'detail':'Origin rejected'},status_code=403)
     if config.AUTH_MODE == 'session':
         public_get = request.method in {'GET','HEAD'} and request.url.path in {
-            '/login','/login.js','/login.css','/style.css','/theme.css','/healthz'}
+            '/login','/login.js','/login.css','/style.css','/theme.css','/healthz','/demo','/demo/walkthrough.webm'}
         public_login = request.method == 'POST' and request.url.path == '/api/auth/login'
         if not public_get and not public_login:
             user=await run_in_threadpool(auth.current_user,request.cookies.get(auth.COOKIE,''),
@@ -90,6 +91,24 @@ def healthz():
 def login_page():
     if config.AUTH_MODE != 'session': raise HTTPException(404)
     return FileResponse(STATIC/'login.html')
+
+
+@app.get('/demo')
+def demo_page():
+    path = DEMO / 'policypilot-ui-preview.html'
+    if not path.is_file():
+        raise HTTPException(404, 'Run the preview generator to enable the demo.')
+    return FileResponse(path, headers={
+        'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+    })
+
+
+@app.get('/demo/walkthrough.webm')
+def demo_video():
+    path = DEMO / 'walkthrough.webm'
+    if not path.is_file():
+        raise HTTPException(404, 'Walkthrough unavailable.')
+    return FileResponse(path, media_type='video/webm')
 
 @app.post('/api/auth/login')
 async def login(request:Request):
@@ -276,11 +295,16 @@ async def upload(cid:uuid.UUID,request:Request,kind:str,filename:str):
         staging.cleanup()
     return {'id':str(did)}
 
-@app.get('/api/cases/{cid}/documents/{did}')
-def original(cid:uuid.UUID,did:uuid.UUID):
+def document_metadata(cid, did):
     with connect() as conn:
         row=conn.execute('SELECT filename,bytes,sha256 FROM documents WHERE id=%s AND case_id=%s',(did,cid)).fetchone()
         if not row: raise HTTPException(404,'Document not found')
+    return row
+
+
+@app.get('/api/cases/{cid}/documents/{did}')
+def original(cid:uuid.UUID,did:uuid.UUID):
+    row = document_metadata(cid, did)
     document=materialize(get_storage(),did,row['bytes'],row['sha256'],config.MAX_FILE)
     path=document.__enter__()
     try:
@@ -292,6 +316,20 @@ def original(cid:uuid.UUID,did:uuid.UUID):
 
 # Bound concurrent Poppler parses on the single-process demo service.
 pdf_review_slot = threading.BoundedSemaphore(1)
+
+
+@app.get('/api/cases/{cid}/documents/{did}/pages/{page}')
+def preview_pdf_page(cid: uuid.UUID, did: uuid.UUID, page: int = PathParameter(ge=1, le=config.MAX_PAGES)):
+    row = document_metadata(cid, did)
+    if not pdf_review_slot.acquire(blocking=False):
+        raise HTTPException(503, 'PDF processing is busy. Try the citation again.')
+    try:
+        with materialize(get_storage(), did, row['bytes'], row['sha256'], config.MAX_FILE) as pdf:
+            return Response(render_pdf_page(pdf, page), media_type='image/jpeg')
+    except ExtractionError as error:
+        raise HTTPException(422, str(error)) from None
+    finally:
+        pdf_review_slot.release()
 
 
 def review_document_rows(conn, cid):

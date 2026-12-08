@@ -12,6 +12,7 @@ python deploy/preview_ui.py
 python -m unittest discover -s deploy/tests -v
 node deploy/tests/check_ui.mjs
 node deploy/tests/check_evidence_search.mjs
+node deploy/tests/check_review_tools.mjs
 
 docker buildx build --platform linux/amd64 --load -f pilot/Dockerfile -t policypilot-api:demo .
 docker run --rm --network none --entrypoint python policypilot-api:demo -m pilot.check_tests

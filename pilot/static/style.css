@@ -55,3 +55,21 @@ dialog h3 + p { margin-top: .5rem; }
   .primary, .secondary { transition: none; }
   .primary:active:not(:disabled), .secondary:active:not(:disabled) { transform: none; }
 }
+.source-preview {
+  margin: 0 0 1rem;
+  padding: .75rem;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  background: var(--paper);
+}
+.source-preview figcaption { font-weight: 600; }
+#source-preview-status:empty { display: none; }
+.source-preview img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: .5rem;
+  border: 1px solid var(--line);
+  background: white;
+}
+.source-preview img[hidden] { display: none; }

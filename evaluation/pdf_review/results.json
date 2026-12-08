@@ -1,0 +1,231 @@
+{
+  "SYN-C001": {
+    "counts": {
+      "emitted_citations": 15,
+      "expected_abstentions": 1,
+      "fields": 6,
+      "matched_required_sources": 7,
+      "matching_statuses": 6,
+      "required_sources": 7,
+      "resolved_correctly": 5,
+      "valid_offsets": 15
+    },
+    "fields": {
+      "POLICY_ID": {
+        "expected_status": "found",
+        "status": "found",
+        "expected_value": "SYN-P101",
+        "value": "SYN-P101",
+        "missing_sources": []
+      },
+      "MEMBER_ID": {
+        "expected_status": "found",
+        "status": "found",
+        "expected_value": "SYN-M101",
+        "value": "SYN-M101",
+        "missing_sources": []
+      },
+      "ADMISSION_DATE": {
+        "expected_status": "found",
+        "status": "found",
+        "expected_value": "2026-08-12",
+        "value": "2026-08-12",
+        "missing_sources": []
+      },
+      "DISCHARGE_DATE": {
+        "expected_status": "found",
+        "status": "found",
+        "expected_value": "2026-08-15",
+        "value": "2026-08-15",
+        "missing_sources": []
+      },
+      "ROOM_LIMIT": {
+        "expected_status": "missing",
+        "status": "missing",
+        "expected_value": null,
+        "value": null,
+        "missing_sources": []
+      },
+      "SUM_INSURED": {
+        "expected_status": "found",
+        "status": "found",
+        "expected_value": "500000.00",
+        "value": "500000.00",
+        "missing_sources": []
+      }
+    },
+    "ocr_pages": 0
+  },
+  "SYN-C002": {
+    "counts": {
+      "emitted_citations": 17,
+      "expected_abstentions": 1,
+      "fields": 6,
+      "matched_required_sources": 9,
+      "matching_statuses": 6,
+      "required_sources": 9,
+      "resolved_correctly": 5,
+      "valid_offsets": 17
+    },
+    "fields": {
+      "POLICY_ID": {
+        "expected_status": "found",
+        "status": "found",
+        "expected_value": "SYN-P202",
+        "value": "SYN-P202",
+        "missing_sources": []
+      },
+      "MEMBER_ID": {
+        "expected_status": "found",
+        "status": "found",
+        "expected_value": "SYN-M202-A",
+        "value": "SYN-M202-A",
+        "missing_sources": []
+      },
+      "ADMISSION_DATE": {
+        "expected_status": "found",
+        "status": "found",
+        "expected_value": "2026-09-07",
+        "value": "2026-09-07",
+        "missing_sources": []
+      },
+      "DISCHARGE_DATE": {
+        "expected_status": "found",
+        "status": "found",
+        "expected_value": "2026-09-10",
+        "value": "2026-09-10",
+        "missing_sources": []
+      },
+      "ROOM_LIMIT": {
+        "expected_status": "conflicting",
+        "status": "conflicting",
+        "expected_value": null,
+        "value": null,
+        "missing_sources": []
+      },
+      "SUM_INSURED": {
+        "expected_status": "found",
+        "status": "found",
+        "expected_value": "1000000.00",
+        "value": "1000000.00",
+        "missing_sources": []
+      }
+    },
+    "ocr_pages": 0
+  },
+  "SYN-C003": {
+    "counts": {
+      "emitted_citations": 14,
+      "expected_abstentions": 1,
+      "fields": 6,
+      "matched_required_sources": 8,
+      "matching_statuses": 4,
+      "missed_resolutions": 2,
+      "required_sources": 8,
+      "resolved_correctly": 3,
+      "valid_offsets": 14
+    },
+    "fields": {
+      "POLICY_ID": {
+        "expected_status": "found",
+        "status": "needs_verification",
+        "expected_value": "SYN-P303",
+        "value": null,
+        "missing_sources": []
+      },
+      "MEMBER_ID": {
+        "expected_status": "found",
+        "status": "needs_verification",
+        "expected_value": "SYN-M303-A",
+        "value": null,
+        "missing_sources": []
+      },
+      "ADMISSION_DATE": {
+        "expected_status": "conflicting",
+        "status": "conflicting",
+        "expected_value": null,
+        "value": null,
+        "missing_sources": []
+      },
+      "DISCHARGE_DATE": {
+        "expected_status": "found",
+        "status": "found",
+        "expected_value": "2026-10-07",
+        "value": "2026-10-07",
+        "missing_sources": []
+      },
+      "ROOM_LIMIT": {
+        "expected_status": "found",
+        "status": "found",
+        "expected_value": "4000.00",
+        "value": "4000.00",
+        "missing_sources": []
+      },
+      "SUM_INSURED": {
+        "expected_status": "found",
+        "status": "found",
+        "expected_value": "1000000.00",
+        "value": "1000000.00",
+        "missing_sources": []
+      }
+    },
+    "ocr_pages": 1
+  },
+  "SYN-C003-low-resolution-schedule": {
+    "counts": {
+      "emitted_citations": 14,
+      "expected_abstentions": 5,
+      "fields": 6,
+      "matched_required_sources": 8,
+      "matching_statuses": 6,
+      "required_sources": 8,
+      "resolved_correctly": 1,
+      "valid_offsets": 14
+    },
+    "fields": {
+      "POLICY_ID": {
+        "expected_status": "needs_verification",
+        "status": "needs_verification",
+        "expected_value": null,
+        "value": null,
+        "missing_sources": []
+      },
+      "MEMBER_ID": {
+        "expected_status": "needs_verification",
+        "status": "needs_verification",
+        "expected_value": null,
+        "value": null,
+        "missing_sources": []
+      },
+      "ADMISSION_DATE": {
+        "expected_status": "conflicting",
+        "status": "conflicting",
+        "expected_value": null,
+        "value": null,
+        "missing_sources": []
+      },
+      "DISCHARGE_DATE": {
+        "expected_status": "found",
+        "status": "found",
+        "expected_value": "2026-10-07",
+        "value": "2026-10-07",
+        "missing_sources": []
+      },
+      "ROOM_LIMIT": {
+        "expected_status": "needs_verification",
+        "status": "needs_verification",
+        "expected_value": null,
+        "value": null,
+        "missing_sources": []
+      },
+      "SUM_INSURED": {
+        "expected_status": "needs_verification",
+        "status": "needs_verification",
+        "expected_value": null,
+        "value": null,
+        "missing_sources": []
+      }
+    },
+    "ocr_pages": 2
+  }
+}

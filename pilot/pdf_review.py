@@ -32,6 +32,20 @@ def remaining_time(deadline):
     return seconds
 
 
+def render_pdf_page(pdf, page):
+    with tempfile.TemporaryFile() as output:
+        run_poppler(
+            ['pdftoppm', '-f', str(page), '-l', str(page), '-scale-to', '1600',
+             '-singlefile', '-jpeg', str(pdf)],
+            time.monotonic() + 10, stdout=output,
+        )
+        output.seek(0)
+        image = output.read()
+    if not image.startswith(b'\xff\xd8'):
+        raise ExtractionError('The original page could not be displayed.')
+    return image
+
+
 def review_documents(documents, storage, *, max_file, max_pages):
     deadline = time.monotonic() + REVIEW_DEADLINE_SECONDS
     count = 0
