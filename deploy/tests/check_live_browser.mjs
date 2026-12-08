@@ -27,10 +27,16 @@ try {
   await page.getByLabel('Username').fill('reviewer');
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.waitForFunction(() => typeof document.getElementById('new-case')?.onclick === 'function');
   await page.getByRole('button', { name: 'New case' }).click();
   await page.getByLabel('Case title').fill(caseTitle);
   await page.getByLabel('Claim context').fill('Verify the conflicting dates against the original synthetic PDFs.');
+  const created = page.waitForResponse(response =>
+    response.request().method() === 'POST' && response.url().endsWith('/api/cases'));
   await page.getByRole('button', { name: 'Create case' }).click();
+  const caseResponse = await created;
+  assert.equal(caseResponse.status(), 201);
+  const casePath = '/api/cases/' + (await caseResponse.json()).id;
   await page.getByRole('heading', { name: caseTitle }).waitFor();
 
   for (const [kind, name] of [['claim_form', '04_claim_form.pdf'], ['discharge', '05_discharge.pdf']]) {
@@ -63,10 +69,29 @@ try {
   await page.reload();
   await page.getByRole('button', { name: new RegExp(caseTitle) }).click();
   await page.getByRole('button', { name: 'Acknowledgement recorded' }).waitFor();
+
+  const details = await (await context.request.get(origin + casePath)).json();
+  const admission = details.result.review_fields.fields.ADMISSION_DATE.candidates[0];
+  const correction = await context.request.post(origin + casePath + '/corrections', {
+    headers: { Origin: origin },
+    data: {
+      review_revision: details.review_revision, field: 'ADMISSION_DATE', value: admission.value,
+      reason: 'Confirmed the date on the original image.', source: 'rules',
+      document_id: admission.document_id, page: admission.page,
+      start_offset: admission.start_offset, end_offset: admission.end_offset,
+    },
+  });
+  assert.equal(correction.status(), 201, await correction.text());
+  const corrected = await correction.json();
+  const latest = await (await context.request.get(origin + casePath)).json();
+  assert.notEqual(corrected.review_revision, details.review_revision);
+  assert.equal(latest.review_revision, corrected.review_revision);
+  assert.equal(latest.review_acknowledged, false);
+
   page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'Delete case' }).click();
   await page.getByRole('heading', { name: 'Case queue' }).waitFor();
-  console.log('PASS: public demo, authenticated uploads, conflicting fields, both original pages, and persisted acknowledgement.');
+  console.log('PASS: public demo, authenticated uploads, both original pages, persisted acknowledgement, and correction invalidation.');
 } finally {
   await browser.close();
 }
