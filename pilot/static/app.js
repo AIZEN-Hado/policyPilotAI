@@ -316,7 +316,12 @@ $('copy-account-code').onclick=async()=>{
   status.textContent='Copy the selected recovery code.';
  }
 };
-$('new-case').onclick=()=>{$('create-error').hidden=true;$('new-dialog').showModal();};$('close-dialog').onclick=()=>$('new-dialog').close();$('about').onclick=()=>$('about-dialog').showModal();$('close-about').onclick=()=>$('about-dialog').close();
+$('new-case').onclick=()=>{$('create-error').hidden=true;$('new-dialog').showModal();};$('close-dialog').onclick=()=>$('new-dialog').close();
+$('about').onclick=()=>{
+ $('about-dialog').showModal();
+ window.PolicyOrb?.refresh();
+};
+$('close-about').onclick=()=>$('about-dialog').close();
 $('home').onclick=safely(back);$('back').onclick=safely(back);$('search').oninput=renderList;$('state-filter').onchange=renderList;
 $('case-sort').onchange=renderList;
 async function openFromQueue(id){
