@@ -1,0 +1,21 @@
+        <section data-auth-screen="login">
+          <header class="auth-intro">
+            <h1>Sign in</h1>
+            <p>Pick up where you left off in your review workspace.</p>
+          </header>
+          <form id="login-form" method="post" action="/api/auth/login" data-auth-action="login">
+            <label for="username">Username</label>
+            <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="80" required>
+            <div class="auth-label-row">
+              <label for="password">Password</label>
+              <a href="/forgot-password" class="auth-switch">Forgot password?</a>
+            </div>
+            <div class="auth-password">
+              <input id="password" name="password" type="password" autocomplete="current-password" maxlength="1024" required>
+              <button type="button" data-password-toggle="password" aria-label="Show password">Show</button>
+            </div>
+            <p class="error" role="alert" hidden></p>
+            <button class="primary" id="sign-in" type="submit">Sign in <span aria-hidden="true">→</span></button>
+          </form>
+          <div class="auth-switch auth-secondary"><p>New to PolicyPilot?</p><a href="/signup">Create an account <span aria-hidden="true">→</span></a></div>
+        </section>

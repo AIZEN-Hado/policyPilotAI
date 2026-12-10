@@ -1,0 +1,22 @@
+        <section data-auth-screen="reset">
+          <header class="auth-intro">
+            <h1>Reset your password</h1>
+            <p>Use the recovery code you saved when you set up your account.</p>
+          </header>
+          <form method="post" action="/api/auth/reset-password" data-auth-action="reset">
+            <label for="reset-username">Username</label>
+            <input id="reset-username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="80" required>
+            <label for="reset-code">Recovery code</label>
+            <input id="reset-code" name="recovery_code" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="32" required>
+            <label for="reset-password">New password</label>
+            <div class="auth-password">
+              <input id="reset-password" name="password" type="password" autocomplete="new-password" minlength="16" maxlength="1024" aria-describedby="reset-password-help" required>
+              <button type="button" data-password-toggle="reset-password" aria-label="Show password">Show</button>
+            </div>
+            <p class="auth-hint" id="reset-password-help">At least 16 characters.</p>
+            <p class="error" role="alert" hidden></p>
+            <button class="primary" type="submit">Reset password <span aria-hidden="true">→</span></button>
+          </form>
+          <p class="auth-help">For shared reviewer access, or if you never saved a recovery code, contact the workspace owner.</p>
+          <div class="auth-switch auth-secondary"><a href="/login">Back to sign in</a></div>
+        </section>

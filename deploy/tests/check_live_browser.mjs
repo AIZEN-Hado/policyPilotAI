@@ -25,7 +25,7 @@ try {
 
   await page.goto(origin + '/login');
   await page.getByLabel('Username').fill('reviewer');
-  await page.getByLabel('Password').fill(password);
+  await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.waitForFunction(() => typeof document.getElementById('new-case')?.onclick === 'function');
   await page.getByRole('button', { name: 'New case' }).click();
@@ -53,7 +53,7 @@ try {
     response.request().method() === 'POST' && response.url().endsWith('/pdf-review'));
   await page.getByRole('button', { name: 'Review PDF fields' }).click();
   const reviewResponse = await reviewed;
-  assert.equal(reviewResponse.status(), 200, await reviewResponse.text());
+  assert.equal(reviewResponse.status(), 200, reviewResponse.ok() ? undefined : await reviewResponse.text());
   await field.getByText('Conflicting values').waitFor();
   for (const name of ['04_claim_form.pdf', '05_discharge.pdf']) {
     const imageResponse = page.waitForResponse(response => response.url().includes('/pages/1'));

@@ -4,28 +4,44 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sign in · PolicyPilot</title>
-  <meta name="description" content="Sign in to the PolicyPilot claims review workspace.">
+  <meta name="description" content="Access your PolicyPilot claim review workspace.">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/theme.css">
   <link rel="stylesheet" href="/login.css">
+  <script src="/auth-canvas.js" defer></script>
   <script src="/login.js" defer></script>
 </head>
 <body class="login-page">
-  <main class="login-panel" aria-labelledby="login-title">
-    <a class="login-brand" href="/"><span class="brandmark" aria-hidden="true"><i></i><i></i><i></i></span>PolicyPilot</a>
-    <h1 id="login-title">Sign in<span>.</span></h1>
-    <p class="subtitle">Open your shared claims workspace.</p>
-    <form id="login-form">
-      <label>Username<input id="username" name="username" autocomplete="username" maxlength="80" required autofocus></label>
-      <label>Password<input id="password" name="password" type="password" autocomplete="current-password" maxlength="1024" required></label>
-      <label>Invite code <span class="small">(new accounts only)</span><input id="invite" name="invite" autocomplete="off" maxlength="200"></label>
-      <p id="login-error" class="error" role="alert" hidden></p>
-      <button class="primary" id="sign-in" type="submit">Sign in</button>
-      <button id="sign-up" type="submit">Create account</button>
-      <p class="small">New accounts need an invite code, a lowercase username and a password of at least 16 characters.</p>
-    </form>
-    <p class="small"><a href="/demo#review">Try a synthetic case without signing in</a></p>
-    <p class="small login-note">Use synthetic documents only. Each account sees only the cases it creates.</p>
-  </main>
+  <div class="auth-layout">
+    <aside class="auth-visual" aria-label="PolicyPilot">
+      <canvas id="auth-canvas" aria-hidden="true"></canvas>
+      <header class="auth-visual-header">
+        <a class="login-brand" href="/"><span class="brandmark" aria-hidden="true"><i></i><i></i><i></i></span>PolicyPilot</a>
+      </header>
+      <div class="auth-visual-footer">
+        <p>Claim review<br> with source<br> evidence.</p>
+        <button id="auth-motion" type="button" hidden>Pause animation</button>
+      </div>
+    </aside>
+    <main class="login-panel">
+      <div class="auth-topline"><a href="/demo#review">Try the demo <span aria-hidden="true">↗</span></a></div>
+      <div class="auth-content">
+        <!-- auth screen -->
+        <section id="auth-recovery-result" hidden aria-labelledby="auth-recovery-title">
+          <header class="auth-intro">
+            <h1 id="auth-recovery-title" tabindex="-1">Save your recovery code</h1>
+            <p id="auth-recovery-description"></p>
+          </header>
+          <div class="auth-code-card">
+            <code id="auth-recovery-value"></code>
+            <button class="secondary" type="button" id="auth-copy-code">Copy code</button>
+          </div>
+          <p id="auth-copy-status" class="auth-hint" role="status"></p>
+          <a class="primary auth-continue" id="auth-continue" href="/">Continue to workspace <span aria-hidden="true">→</span></a>
+        </section>
+      </div>
+      <footer class="auth-footer">Use synthetic claim documents only.</footer>
+    </main>
+  </div>
 </body>
 </html>

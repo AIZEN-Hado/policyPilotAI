@@ -233,7 +233,55 @@ async function back(){
 }
 const safely = fn => async event => {try{await fn(event);}catch(e){message(e.message,true);}};
 $('sign-out').onclick=safely(async()=>{await api('/auth/logout',{method:'POST'});location.replace('/login');});
-api('/auth/me').then(user=>{$('sign-out').hidden=user.auth_mode!=='session';}).catch(()=>{});
+api('/auth/me').then(user=>{
+ $('sign-out').hidden=user.auth_mode!=='session';
+ $('account-settings').hidden=!user.can_manage_recovery;
+ $('account-username').textContent=user.username || '';
+}).catch(()=>{});
+$('account-settings').onclick=()=>$('account-dialog').showModal();
+$('close-account').onclick=()=>$('account-dialog').close();
+$('account-dialog').addEventListener('cancel',event=>{
+ if($('generate-recovery-code').disabled) event.preventDefault();
+});
+$('account-dialog').addEventListener('close',()=>{
+ $('recovery-code-form').reset();
+ $('account-recovery-error').hidden=true;
+ $('account-recovery-result').hidden=true;
+ $('account-recovery-value').textContent='';
+ $('account-copy-status').textContent='';
+});
+$('recovery-code-form').onsubmit=async event=>{
+ event.preventDefault();
+ const button=$('generate-recovery-code'), error=$('account-recovery-error');
+ button.disabled=true;
+ $('close-account').disabled=true;
+ error.hidden=true;
+ try {
+  const data=await api('/auth/recovery-code',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({password:$('recovery-current-password').value})});
+  $('recovery-code-form').reset();
+  $('account-recovery-value').textContent=data.recovery_code;
+  $('account-copy-status').textContent='';
+  $('account-recovery-result').hidden=false;
+  $('copy-account-code').focus();
+ } catch(failure) {
+  error.textContent=failure.message;
+  error.hidden=false;
+ } finally {
+  button.disabled=false;
+  $('close-account').disabled=false;
+ }
+};
+$('copy-account-code').onclick=async()=>{
+ const code=$('account-recovery-value'), status=$('account-copy-status');
+ try {
+  await navigator.clipboard.writeText(code.textContent);
+  status.textContent='Recovery code copied.';
+ } catch {
+  getSelection().selectAllChildren(code);
+  status.textContent='Copy the selected recovery code.';
+ }
+};
 $('new-case').onclick=()=>{$('create-error').hidden=true;$('new-dialog').showModal();};$('close-dialog').onclick=()=>$('new-dialog').close();$('about').onclick=()=>$('about-dialog').showModal();$('close-about').onclick=()=>$('about-dialog').close();
 $('home').onclick=safely(back);$('back').onclick=safely(back);$('search').oninput=renderList;$('state-filter').onchange=renderList;
 $('case-list').onclick=safely(async e=>{const b=e.target.closest('[data-case]');if(b){message('');await openCase(b.dataset.case);}});

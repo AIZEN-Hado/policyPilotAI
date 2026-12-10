@@ -82,11 +82,13 @@ def main():
     if args.hosted:
         return
     login = inline((STATIC / 'login.html').read_text())
-    login = login.replace('<script src="/login.js" defer></script>', '')
-    login = login.replace('<form id="login-form">', '<p class="preview-notice">Offline sign-in preview. Use fictional credentials.</p><form id="login-form">')
+    login = login.replace('        <!-- auth screen -->\n', (STATIC / 'auth/login.html').read_text())
+    login = re.sub(r'^ *<script src="/(?:login|auth-canvas)\.js" defer></script>\n', '', login, flags=re.M)
+    login = login.replace('class="login-page"', 'class="login-page auth-offline"')
+    login = login.replace('<form id="login-form"', '<p class="preview-notice">Offline sign-in preview. Use fictional credentials.</p><form id="login-form"')
     login = login.replace('class="login-brand" href="/"', 'class="login-brand" href="./policypilot-ui-preview.html"')
     login = login.replace('href="/demo#review"', 'href="./policypilot-ui-preview.html#review"')
-    login = login.replace('</body>', '''<script>
+    login = login.replace('</body>', '<script>' + (STATIC / 'auth-canvas.js').read_text() + '''</script><script>
  document.getElementById('login-form').onsubmit=event=>{
   event.preventDefault();event.target.reset();location.href='./policypilot-ui-preview.html';
  };

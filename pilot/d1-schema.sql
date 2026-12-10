@@ -69,6 +69,10 @@ CREATE TABLE IF NOT EXISTS pilot_users (
   attempts INTEGER NOT NULL DEFAULT 0,
   window_started TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f000+00:00','now'))
 );
+CREATE TABLE IF NOT EXISTS pilot_recovery_codes (
+  username TEXT PRIMARY KEY NOT NULL REFERENCES pilot_users(username) ON DELETE CASCADE,
+  code_hash TEXT NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS model_control (
   id INTEGER PRIMARY KEY CHECK (id = 1),

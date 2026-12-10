@@ -21,7 +21,7 @@
   <div class="masthead-inner">
     <a href="/" class="brand" aria-label="PolicyPilot home"><span class="brandmark" aria-hidden="true"><i></i><i></i><i></i></span>PolicyPilot</a>
     <nav aria-label="Workspace"><button id="home" aria-current="page">Cases</button><button id="about">Workspace details</button></nav>
-    <div class="account"><span class="pilot-label">Synthetic pilot</span><button id="sign-out" class="textbutton" hidden>Sign out</button></div>
+    <div class="account"><span class="pilot-label">Synthetic pilot</span><button id="account-settings" class="textbutton" hidden>Account</button><button id="sign-out" class="textbutton" hidden>Sign out</button></div>
   </div>
 </header>
 <main id="main" tabindex="-1">
@@ -130,7 +130,7 @@
 <dialog id="new-dialog" aria-labelledby="new-dialog-title" aria-describedby="new-dialog-description">
   <form id="create-form">
     <div class="dialoghead"><h2 id="new-dialog-title">New case</h2><button type="button" id="close-dialog" class="close" aria-label="Close">×</button></div>
-    <p id="new-dialog-description">Use synthetic documents only. All reviewers in this workspace can see the case.</p>
+    <p id="new-dialog-description">Use synthetic documents only. Cases you create appear in your own account.</p>
     <label>Case title<input id="title" required minlength="3" maxlength="120" placeholder="e.g. SYN-C005 · Hospital admission"></label>
     <label>Claim context<textarea id="description" required minlength="20" maxlength="3000" rows="4" placeholder="Which dates, policy terms or amounts need review?"></textarea></label>
     <p id="create-error" class="error" role="alert" hidden></p><button class="primary" id="create-button">Create case</button>
@@ -138,11 +138,26 @@
 </dialog>
 <dialog id="about-dialog" aria-labelledby="about-dialog-title">
   <div class="dialoghead"><h2 id="about-dialog-title">Workspace details</h2><button id="close-about" class="close" aria-label="Close">×</button></div>
-  <p>All reviewers share access to the same cases. Use synthetic PDFs only.</p>
+  <p>Use synthetic PDFs only. Your account has its own case queue.</p>
   <h3>Document review</h3><p>Review PDF fields links labeled values to their source pages. When OCR is available, it can read scanned pages. Check flagged pages against the original PDF.</p>
   <section class="connection-strip" aria-label="Model connection"><strong id="model-name">Model connection</strong><p id="model-status" role="status" aria-live="polite">Checking connection…</p><p id="model-note"></p><span id="readiness" class="small"></span></section>
-  <h3>Records and storage</h3><p>Case records are stored in PostgreSQL. Original PDFs use the configured private storage. Deleting a case removes access and queues the files for deletion. Backups follow the operator’s retention schedule.</p>
+  <h3>Records and storage</h3><p>Original PDFs are private. Deleting a case removes access and queues its files for deletion.</p>
   <section id="cleanup-tools" hidden><h3>Document cleanup</h3><p id="cleanup-status" class="small" role="status">Checking cleanup queue…</p><button type="button" class="secondary" id="cleanup-retry">Retry eligible cleanup</button><p class="small">Each attempt handles one queued object. Failed deletions can be retried after five minutes.</p></section>
+</dialog>
+<dialog id="account-dialog" aria-labelledby="account-dialog-title">
+  <div class="dialoghead"><h2 id="account-dialog-title">Account security</h2><button id="close-account" class="close" type="button" aria-label="Close">×</button></div>
+  <p class="small">Signed in as <strong id="account-username"></strong></p>
+  <form id="recovery-code-form">
+    <p>Create a recovery code to reset your password later. A new code replaces your previous one.</p>
+    <label>Current password<input id="recovery-current-password" type="password" autocomplete="current-password" maxlength="1024" required></label>
+    <p id="account-recovery-error" class="error" role="alert" hidden></p>
+    <button class="primary" id="generate-recovery-code" type="submit">Create recovery code</button>
+  </form>
+  <div id="account-recovery-result" hidden>
+    <p>Save this code somewhere private.</p>
+    <div class="account-code"><code id="account-recovery-value"></code><button id="copy-account-code" class="secondary" type="button">Copy code</button></div>
+    <p id="account-copy-status" class="small" role="status"></p>
+  </div>
 </dialog>
 </body>
 </html>

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sign in · PolicyPilot</title>
-  <meta name="description" content="Sign in to the PolicyPilot claims review workspace.">
+  <meta name="description" content="Access your PolicyPilot claim review workspace.">
   <style>* { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.55 system-ui, sans-serif; }
@@ -264,34 +264,290 @@ details[open] > summary.field-heading::before { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; }
 }
+
+.account-code { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; padding: .75rem; background: var(--surface); border: 1px solid var(--line); border-radius: .5rem; }
+.account-code code { overflow-wrap: anywhere; user-select: all; }
+#account-recovery-result { margin-top: 1.25rem; }
 </style>
-  <style>.login-page { min-height: 100dvh; display: grid; place-items: center; padding: 1rem; background: radial-gradient(ellipse at 22% 12%, #e7f1e9, var(--soft) 66%); }
-.login-panel { background: var(--white); border: 1px solid var(--line); border-top: 3px solid #518268; border-radius: .95rem; width: min(100%, 27rem); margin: 0; padding: clamp(1.4rem, 5vw, 2.4rem); box-shadow: 0 12px 38px #24483016; }
-.login-brand { margin-bottom: 1.85rem; }
-.login-panel h1 { font-size: clamp(2.7rem, 8vw, 3.5rem); font-weight: 570; letter-spacing: -.075em; margin-block: .25rem .5rem; }
-.login-panel h1 span { color: #518268; }
-.login-panel form { margin-top: 1.5rem; }
-.login-panel form label { margin-bottom: 1rem; }
-.login-panel .primary { width: 100%; margin: .35rem 0 1.2rem; }
-.login-note { border-top: 1px solid var(--line); padding-top: .85rem; text-wrap: pretty; }
+  <style>.login-page {
+  background: #f7f8f4;
+  color: #172c24;
+  --auth-ink: #172c24;
+  --auth-muted: #4b6258;
+  --auth-line: #dce5dc;
+  --auth-accent: #175c44;
+}
+.auth-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.22fr) minmax(26rem, 1fr);
+  min-height: 100dvh;
+}
+.auth-visual {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 100%;
+  overflow: hidden;
+  color: #f1fcf6;
+  background: radial-gradient(ellipse at 72% 42%, #28634d 0%, #103a30 41%, #0c2a24 78%);
+  padding: clamp(1.5rem, 4vw, 4rem);
+}
+#auth-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -2; pointer-events: none; }
+.auth-visual::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(160deg, #0a241e 0%, transparent 32%, transparent 55%, #0d2c25 96%);
+  pointer-events: none;
+}
+.auth-visual-header, .auth-visual-footer { position: relative; }
+.login-brand { display: inline-flex; align-items: center; gap: .6rem; color: inherit; font-size: 1.15rem; font-weight: 660; text-decoration: none; letter-spacing: -.035em; }
+.login-brand .brandmark { color: #a8e7bd; }
+.auth-visual-footer { display: flex; gap: .7rem; flex-wrap: wrap; align-items: end; justify-content: space-between; }
+.auth-visual-footer p {
+  margin: 0;
+  font-family: Georgia, 'Times New Roman', serif;
+  max-width: 12ch;
+  color: #f2fff6;
+  font-size: clamp(2.4rem, 5.25vw, 5.6rem);
+  font-weight: normal;
+  letter-spacing: -.058em;
+  line-height: .99;
+}
+#auth-motion {
+  background: #12392f;
+  color: #effff5;
+  border: 1px solid #58937b;
+  border-radius: .4rem;
+  min-height: 40px;
+  padding: .35rem .65rem;
+  margin-left: auto;
+  font-size: .76rem;
+}
+.login-panel {
+  min-width: 0;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  padding: clamp(1.15rem, 3vw, 3.1rem) clamp(1.2rem, 5vw, 4.4rem);
+  background: #fbfdf9;
+}
+.auth-topline { justify-self: end; }
+.auth-topline a, .login-panel a:not(.primary) { color: var(--auth-accent); text-decoration-thickness: 1px; text-underline-offset: .22em; font-weight: 650; }
+.auth-topline a { font-size: .88rem; }
+.auth-topline a span, .auth-secondary a span { margin-left: .25rem; }
+.auth-content { width: min(100%, 27rem); margin: auto; padding: clamp(2rem, 6vh, 4.25rem) 0; }
+.auth-intro { margin-bottom: 2rem; }
+.auth-intro h1 { margin: 0 0 .55rem; font-size: clamp(2.3rem, 4.2vw, 4rem); line-height: 1; letter-spacing: -.065em; font-weight: 650; color: var(--auth-ink); text-wrap: balance; }
+.auth-intro p, .auth-help { margin: 0; color: var(--auth-muted); max-width: 43ch; line-height: 1.55; }
+.login-panel form { display: grid; gap: .55rem; }
+.login-panel label { margin: .38rem 0 0; color: var(--auth-ink); font-weight: 650; font-size: .88rem; }
+.login-panel input {
+  min-height: 3.05rem;
+  width: 100%;
+  padding: .68rem .8rem;
+  border-color: #99afa2;
+  border-radius: .52rem;
+  background: #fff;
+  color: var(--auth-ink);
+  margin-bottom: .3rem;
+}
+.login-panel input:focus-visible, .login-panel button:focus-visible, .login-panel a:focus-visible, #auth-motion:focus-visible {
+  outline: 2px solid #19805a;
+  outline-offset: 3px;
+}
+.auth-label-row { display: flex; justify-content: space-between; align-items: baseline; gap: .7rem; }
+.auth-label-row a { font-size: .83rem; }
+.auth-password { position: relative; }
+.auth-password input { padding-right: 4.4rem; }
+.auth-password button { position: absolute; inset: .28rem .28rem auto auto; min-height: 2.48rem; min-width: 3.7rem; border: 0; background: transparent; color: var(--auth-accent); font-weight: 650; font-size: .82rem; border-radius: .42rem; }
+.auth-password button:hover { background: #e9f4ea; }
+.login-panel .primary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 3.1rem;
+  width: 100%;
+  margin-top: .85rem;
+  border: 1px solid #165039;
+  background: #185a41;
+  border-radius: .52rem;
+  text-decoration: none;
+}
+.login-panel .primary:hover:not(:disabled) { background: #114531; }
+.login-panel .primary span { font-size: 1.2rem; line-height: 1; }
+.auth-hint { margin: -.14rem 0 .28rem; color: var(--auth-muted); font-size: .79rem; line-height: 1.42; }
+.auth-help { margin-top: .9rem; font-size: .83rem; }
+.auth-secondary { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .5rem 1rem; border-top: 1px solid var(--auth-line); margin-top: 1.7rem; padding-top: 1.2rem; color: var(--auth-muted); font-size: .91rem; }
+.auth-secondary p { margin: 0; }
+.auth-footer { color: var(--auth-muted); font-size: .8rem; line-height: 1.5; }
+.auth-code-card { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; justify-content: space-between; padding: .75rem; border: 1px solid var(--auth-line); border-radius: .52rem; background: #eaf5ec; }
+.auth-code-card code { color: var(--auth-ink); overflow-wrap: anywhere; user-select: all; }
+#auth-copy-status { margin-top: .6rem; }
+.auth-offline .auth-switch { display: none; }
+@media (max-width: 760px) {
+  .auth-layout { grid-template-columns: 1fr; }
+  .auth-visual { min-height: 12rem; padding: 1rem 1.2rem; gap: 1.4rem; }
+  .auth-visual-footer p { font-size: clamp(2rem, 7.4vw, 3rem); max-width: 11ch; }
+  .auth-visual-footer p br { display: none; }
+  .login-panel { min-height: 0; padding: 1rem 1.2rem 1.4rem; }
+  .auth-content { padding: 1.9rem 0 2.45rem; }
+}
 </style>
-  
 </head>
-<body class="login-page">
-  <main class="login-panel" aria-labelledby="login-title">
-    <a class="login-brand" href="./policypilot-ui-preview.html"><span class="brandmark" aria-hidden="true"><i></i><i></i><i></i></span>PolicyPilot</a>
-    <h1 id="login-title">Sign in<span>.</span></h1>
-    <p class="subtitle">Open your shared claims workspace.</p>
-    <p class="preview-notice">Offline sign-in preview. Use fictional credentials.</p><form id="login-form">
-      <label>Username<input id="username" name="username" autocomplete="username" maxlength="80" required autofocus></label>
-      <label>Password<input id="password" name="password" type="password" autocomplete="current-password" maxlength="1024" required></label>
-      <p id="login-error" class="error" role="alert" hidden></p>
-      <button class="primary" id="sign-in" type="submit">Sign in</button>
-    </form>
-    <p class="small"><a href="./policypilot-ui-preview.html#review">Try a synthetic case without signing in</a></p>
-    <p class="small login-note">Use synthetic documents only. Reviewers with this login can access every case in the workspace.</p>
-  </main>
-<script>
+<body class="login-page auth-offline">
+  <div class="auth-layout">
+    <aside class="auth-visual" aria-label="PolicyPilot">
+      <canvas id="auth-canvas" aria-hidden="true"></canvas>
+      <header class="auth-visual-header">
+        <a class="login-brand" href="./policypilot-ui-preview.html"><span class="brandmark" aria-hidden="true"><i></i><i></i><i></i></span>PolicyPilot</a>
+      </header>
+      <div class="auth-visual-footer">
+        <p>Claim review<br> with source<br> evidence.</p>
+        <button id="auth-motion" type="button" hidden>Pause animation</button>
+      </div>
+    </aside>
+    <main class="login-panel">
+      <div class="auth-topline"><a href="./policypilot-ui-preview.html#review">Try the demo <span aria-hidden="true">↗</span></a></div>
+      <div class="auth-content">
+        <section data-auth-screen="login">
+          <header class="auth-intro">
+            <h1>Sign in</h1>
+            <p>Pick up where you left off in your review workspace.</p>
+          </header>
+          <p class="preview-notice">Offline sign-in preview. Use fictional credentials.</p><form id="login-form" method="post" action="/api/auth/login" data-auth-action="login">
+            <label for="username">Username</label>
+            <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="80" required>
+            <div class="auth-label-row">
+              <label for="password">Password</label>
+              <a href="/forgot-password" class="auth-switch">Forgot password?</a>
+            </div>
+            <div class="auth-password">
+              <input id="password" name="password" type="password" autocomplete="current-password" maxlength="1024" required>
+              <button type="button" data-password-toggle="password" aria-label="Show password">Show</button>
+            </div>
+            <p class="error" role="alert" hidden></p>
+            <button class="primary" id="sign-in" type="submit">Sign in <span aria-hidden="true">→</span></button>
+          </form>
+          <div class="auth-switch auth-secondary"><p>New to PolicyPilot?</p><a href="/signup">Create an account <span aria-hidden="true">→</span></a></div>
+        </section>
+        <section id="auth-recovery-result" hidden aria-labelledby="auth-recovery-title">
+          <header class="auth-intro">
+            <h1 id="auth-recovery-title" tabindex="-1">Save your recovery code</h1>
+            <p id="auth-recovery-description"></p>
+          </header>
+          <div class="auth-code-card">
+            <code id="auth-recovery-value"></code>
+            <button class="secondary" type="button" id="auth-copy-code">Copy code</button>
+          </div>
+          <p id="auth-copy-status" class="auth-hint" role="status"></p>
+          <a class="primary auth-continue" id="auth-continue" href="/">Continue to workspace <span aria-hidden="true">→</span></a>
+        </section>
+      </div>
+      <footer class="auth-footer">Use synthetic claim documents only.</footer>
+    </main>
+  </div>
+<script>'use strict';
+
+(() => {
+  const canvas = document.getElementById('auth-canvas');
+  const toggle = document.getElementById('auth-motion');
+  const context = canvas?.getContext('2d');
+  if (!context || !toggle) return;
+
+  const preference = matchMedia('(prefers-reduced-motion: reduce)');
+  let paused = false;
+  let frame = null;
+  let width = 0, height = 0;
+  let phase = 0, last = 0, pointer = 0, offset = 0;
+  const strands = 35;
+  const samples = 62;
+
+  function point(layer, along) {
+    const depth = layer / (strands - 1);
+    const envelope = Math.sin(Math.PI * (0.06 + along * .88));
+    const bend = Math.sin(along * 5.4 + depth * 1.27 - phase) * .11;
+    const folds = Math.sin(along * 9.2 - depth * 4.8 + phase * .7) * .036;
+    return [
+      width * (along * 1.27 - .15 + Math.sin(depth * 4 - phase * .55) * .045),
+      height * (.34 + depth * .40 + envelope * (bend + folds) - along * .13 + offset * .038),
+    ];
+  }
+
+  function draw() {
+    context.clearRect(0, 0, width, height);
+    const space = Math.max(28, Math.min(width, height) / 17);
+    context.fillStyle = 'rgba(176, 230, 193, .19)';
+    for (let x = space / 2; x < width; x += space) {
+      for (let y = space / 2; y < height; y += space) context.fillRect(x, y, 1.1, 1.1);
+    }
+
+    for (let layer = 0; layer < strands; layer++) {
+      context.beginPath();
+      for (let step = 0; step <= samples; step++) {
+        const [x, y] = point(layer, step / samples);
+        if (step === 0) context.moveTo(x, y);
+        else context.lineTo(x, y);
+      }
+      const accent = layer % 7 === 0;
+      context.strokeStyle = accent ? 'rgba(179, 247, 195, .43)' : 'rgba(119, 209, 171, .23)';
+      context.lineWidth = accent ? 1 : .65;
+      context.stroke();
+    }
+
+    for (let i = 0; i < 9; i++) {
+      const layer = (i * 11 + 7) % strands;
+      const along = (i * .173 + phase * (.037 + (i % 3) * .007)) % 1;
+      const [x, y] = point(layer, along);
+      context.fillStyle = i % 3 ? 'rgba(201, 255, 212, .79)' : '#e0ffe4';
+      context.beginPath();
+      context.arc(x, y, (i % 3) + 1.15, 0, Math.PI * 2);
+      context.fill();
+    }
+  }
+
+  function tick(time) {
+    phase += last ? Math.min(time - last, 50) * .00025 : 0;
+    last = time;
+    offset += (pointer - offset) * .045;
+    draw();
+    frame = requestAnimationFrame(tick);
+  }
+
+  function sync() {
+    if (frame !== null) cancelAnimationFrame(frame);
+    last = 0;
+    frame = null;
+    const inactive = preference.matches || paused;
+    toggle.hidden = preference.matches;
+    toggle.textContent = paused ? 'Resume animation' : 'Pause animation';
+    if (!inactive && !document.hidden) frame = requestAnimationFrame(tick);
+    else draw();
+  }
+
+  function resize() {
+    ({ width, height } = canvas.getBoundingClientRect());
+    const scale = Math.min(devicePixelRatio || 1, 2);
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    context.setTransform(scale, 0, 0, scale, 0, 0);
+    draw();
+  }
+
+  new ResizeObserver(resize).observe(canvas);
+  canvas.parentElement.addEventListener('pointermove', event => {
+    pointer = (event.clientY - canvas.getBoundingClientRect().top) / Math.max(height, 1) * 2 - 1;
+  }, { passive: true });
+  canvas.parentElement.addEventListener('pointerleave', () => { pointer = 0; });
+  toggle.addEventListener('click', () => { paused = !paused; sync(); });
+  preference.addEventListener('change', sync);
+  document.addEventListener('visibilitychange', sync);
+  resize();
+  sync();
+})();
+</script><script>
  document.getElementById('login-form').onsubmit=event=>{
   event.preventDefault();event.target.reset();location.href='./policypilot-ui-preview.html';
  };

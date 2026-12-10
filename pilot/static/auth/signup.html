@@ -1,0 +1,22 @@
+        <section data-auth-screen="signup">
+          <header class="auth-intro">
+            <h1>Create an account</h1>
+            <p>Use your workspace invite to set up your own reviewer account.</p>
+          </header>
+          <form method="post" action="/api/auth/signup" data-auth-action="signup">
+            <label for="signup-username">Username</label>
+            <input id="signup-username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" pattern="[a-z0-9._\-]{3,80}" aria-describedby="signup-username-help" maxlength="80" required>
+            <p class="auth-hint" id="signup-username-help">3–80 lowercase letters, numbers, dots, dashes or underscores.</p>
+            <label for="signup-password">Password</label>
+            <div class="auth-password">
+              <input id="signup-password" name="password" type="password" autocomplete="new-password" minlength="16" maxlength="1024" aria-describedby="signup-password-help" required>
+              <button type="button" data-password-toggle="signup-password" aria-label="Show password">Show</button>
+            </div>
+            <p class="auth-hint" id="signup-password-help">At least 16 characters.</p>
+            <label for="invite">Invite code</label>
+            <input id="invite" name="invite" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="200" required>
+            <p class="error" role="alert" hidden></p>
+            <button class="primary" id="sign-up" type="submit">Create account <span aria-hidden="true">→</span></button>
+          </form>
+          <div class="auth-switch auth-secondary"><p>Already have an account?</p><a href="/login">Sign in <span aria-hidden="true">→</span></a></div>
+        </section>

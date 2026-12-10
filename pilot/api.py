@@ -65,8 +65,10 @@ async def authorize(request,call_next):
         return JSONResponse({'detail':'Origin rejected'},status_code=403)
     if config.AUTH_MODE == 'session':
         public_get = request.method in {'GET','HEAD'} and request.url.path in {
-            '/login','/login.js','/login.css','/style.css','/theme.css','/healthz','/demo','/demo/walkthrough.webm'}
-        public_login = request.method == 'POST' and request.url.path in {'/api/auth/login','/api/auth/signup'}
+            '/login','/signup','/forgot-password','/login.js','/login.css','/auth-canvas.js',
+            '/style.css','/theme.css','/healthz','/demo','/demo/walkthrough.webm'}
+        public_login = request.method == 'POST' and request.url.path in {
+            '/api/auth/login','/api/auth/signup','/api/auth/reset-password'}
         if not public_get and not public_login:
             user=await run_in_threadpool(auth.current_user,request.cookies.get(auth.COOKIE,''),
                                         connect,config.PILOT_USER,config.PILOT_PASSWORD_HASH)
@@ -106,9 +108,19 @@ def healthz():
     return {'status':'ok','deployment_mode':'pdf-field-review'}
 
 @app.get('/login')
-def login_page():
+@app.get('/signup')
+@app.get('/forgot-password')
+def login_page(request: Request):
     if config.AUTH_MODE != 'session': raise HTTPException(404)
-    return FileResponse(STATIC/'login.html')
+    screen, title = {
+        '/login': ('login', 'Sign in'),
+        '/signup': ('signup', 'Create account'),
+        '/forgot-password': ('reset', 'Reset password'),
+    }[request.url.path]
+    html = (STATIC/'login.html').read_text(encoding='utf-8')
+    form = (STATIC/'auth'/f'{screen}.html').read_text(encoding='utf-8')
+    return Response(html.replace('<title>Sign in', f'<title>{title}', 1)
+                    .replace('        <!-- auth screen -->\n', form, 1), media_type='text/html')
 
 
 @app.get('/demo')
@@ -128,16 +140,26 @@ def demo_video():
         raise HTTPException(404, 'Walkthrough unavailable.')
     return FileResponse(path, media_type='video/webm')
 
-async def credentials(request):
+async def auth_values(request):
     if config.AUTH_MODE != 'session': raise HTTPException(404)
     if request.headers.get('content-type','').split(';')[0] != 'application/json':
         raise HTTPException(415,'JSON required')
     body=bytearray()
     async for chunk in request.stream():
-        if len(body)+len(chunk)>8192: raise HTTPException(413,'Login request too large')
+        if len(body)+len(chunk)>8192: raise HTTPException(413,'Account request too large')
         body.extend(chunk)
     try:
-        values=json.loads(body)
+        values = json.loads(body)
+    except ValueError:
+        raise HTTPException(422,'Enter valid account information') from None
+    if not isinstance(values, dict):
+        raise HTTPException(422,'Enter valid account information')
+    return values
+
+
+async def credentials(request):
+    values = await auth_values(request)
+    try:
         username,password=values['username'],values['password']
         if not isinstance(username,str) or not isinstance(password,str) or len(username)>80 or len(password)>1024:
             raise ValueError()
@@ -146,14 +168,17 @@ async def credentials(request):
         raise HTTPException(422,'Username and password required')
     return username,password,values
 
-async def start_session(username,password):
+async def start_session(username,password,recovery_code=None):
     token,error=await run_in_threadpool(auth.login,username,password,connect,
                                       config.PILOT_USER,config.PILOT_PASSWORD_HASH)
     if error:
         return JSONResponse({'detail':'Too many attempts. Try again in 15 minutes.' if error=='throttled'
                              else 'Invalid username or password'},
                             status_code=429 if error=='throttled' else 401)
-    response=JSONResponse({'status':'signed_in'})
+    data = {'status':'signed_in'}
+    if recovery_code:
+        data['recovery_code'] = recovery_code
+    response=JSONResponse(data)
     response.set_cookie(auth.COOKIE,token,max_age=auth.SESSION_SECONDS,
                         secure=True,httponly=True,samesite='strict',path='/')
     return response
@@ -169,13 +194,47 @@ async def signup(request:Request):
     invite=values.get('invite')
     # Checked before hashing so uninvited requests cost no password work.
     if not config.SIGNUP_INVITE_CODE or not isinstance(invite,str) or not hmac.compare_digest(
-            invite.encode(),config.SIGNUP_INVITE_CODE.encode()):
+            invite.encode('utf-8', errors='surrogatepass'),config.SIGNUP_INVITE_CODE.encode()):
         raise HTTPException(403,'A valid invite code is required to create an account')
     try:
-        await run_in_threadpool(auth.signup,username,password,connect,config.PILOT_USER)
+        code = await run_in_threadpool(auth.signup,username,password,connect,config.PILOT_USER)
     except ValueError as exc:
         raise HTTPException(400,str(exc))
-    return await start_session(username,password)
+    return await start_session(username,password,code)
+
+
+@app.post('/api/auth/reset-password')
+async def reset_password(request: Request):
+    username, password, values = await credentials(request)
+    try:
+        code = await run_in_threadpool(auth.recover_password, username, password, values.get('recovery_code'), connect)
+    except ValueError as exc:
+        raise HTTPException(400,str(exc)) from None
+    if not code:
+        raise HTTPException(400,'Check the username and recovery code and try again.')
+    response = JSONResponse({'recovery_code':code})
+    response.delete_cookie(auth.COOKIE,secure=True,httponly=True,samesite='strict',path='/')
+    return response
+
+
+@app.post('/api/auth/recovery-code')
+async def recovery_code(request: Request):
+    values = await auth_values(request)
+    password = values.get('password')
+    if not isinstance(password, str) or len(password) > 1024:
+        raise HTTPException(422,'Enter your current password.')
+    try:
+        password.encode('utf-8')
+    except UnicodeEncodeError:
+        raise HTTPException(422,'Enter your current password.') from None
+    if actor(request) == config.PILOT_USER:
+        raise HTTPException(403,'Ask the workspace owner for reviewer access.')
+    code, error = await run_in_threadpool(auth.issue_recovery_code, actor(request), password, connect)
+    if error == 'throttled':
+        raise HTTPException(429,'Too many attempts. Try again in 15 minutes.')
+    if error:
+        raise HTTPException(422,'Enter your current password.')
+    return {'recovery_code':code}
 
 @app.post('/api/auth/logout',status_code=204)
 def logout(request:Request):
@@ -187,7 +246,9 @@ def logout(request:Request):
 
 @app.get('/api/auth/me')
 def me(request:Request):
-    return {'username':actor(request),'auth_mode':config.AUTH_MODE,'model_operator':is_operator(request)}
+    username = actor(request)
+    return {'username':username,'auth_mode':config.AUTH_MODE,'model_operator':is_operator(request),
+            'can_manage_recovery':config.AUTH_MODE == 'session' and username != config.PILOT_USER}
 
 def is_operator(request):
     # Session-only maintenance: proxy headers cannot grant operator access.

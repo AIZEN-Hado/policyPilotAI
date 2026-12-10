@@ -181,3 +181,7 @@ details[open] > summary.field-heading::before { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; }
 }
+
+.account-code { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; padding: .75rem; background: var(--surface); border: 1px solid var(--line); border-radius: .5rem; }
+.account-code code { overflow-wrap: anywhere; user-select: all; }
+#account-recovery-result { margin-top: 1.25rem; }

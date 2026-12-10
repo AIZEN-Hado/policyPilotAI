@@ -71,6 +71,51 @@ def signup(username, password, connect, expected_user):
             raise ValueError('That username is taken')
         conn.execute('INSERT INTO pilot_users(username,password_hash,attempts,window_started) '
                      'VALUES(%s,%s,0,now())', (username, encoded))
+        return replace_recovery_code(conn, username)
+
+
+def replace_recovery_code(conn, username):
+    code = secrets.token_urlsafe(24)
+    conn.execute('INSERT INTO pilot_recovery_codes(username,code_hash) VALUES(%s,%s) '
+                 'ON CONFLICT(username) DO UPDATE SET code_hash=excluded.code_hash',
+                 (username, fingerprint(code)))
+    return code
+
+
+def issue_recovery_code(username, password, connect):
+    with connect() as conn:
+        user = conn.execute(
+            "SELECT password_hash,attempts,window_started <= now()-interval '15 minutes' AS expired "
+            'FROM pilot_users WHERE username=%s FOR UPDATE', (username,),
+        ).fetchone()
+        if not user:
+            return None, 'invalid'
+        if not user['expired'] and user['attempts'] >= 5:
+            return None, 'throttled'
+        if not verify_password(password, user['password_hash']):
+            if user['expired']:
+                conn.execute('UPDATE pilot_users SET attempts=1,window_started=now() WHERE username=%s', (username,))
+            else:
+                conn.execute('UPDATE pilot_users SET attempts=attempts+1 WHERE username=%s', (username,))
+            return None, 'invalid'
+        conn.execute('UPDATE pilot_users SET attempts=0,window_started=now() WHERE username=%s', (username,))
+        return replace_recovery_code(conn, username), None
+
+
+def recover_password(username, password, code, connect):
+    if not isinstance(code, str) or re.fullmatch(r'[A-Za-z0-9_-]{32}', code) is None:
+        return None
+    with connect() as conn:
+        account = conn.execute('SELECT username FROM pilot_users WHERE username=%s FOR UPDATE', (username,)).fetchone()
+        if not account:
+            return None
+        recovery = conn.execute('SELECT code_hash FROM pilot_recovery_codes WHERE username=%s', (username,)).fetchone()
+        if not recovery or not hmac.compare_digest(recovery['code_hash'], fingerprint(code)):
+            return None
+        conn.execute('UPDATE pilot_users SET password_hash=%s,attempts=0,window_started=now() WHERE username=%s',
+                     (password_hash(password), username))
+        conn.execute('DELETE FROM pilot_sessions WHERE username=%s', (username,))
+        return replace_recovery_code(conn, username)
 
 
 def login(username, password, connect, expected_user, credential_hash):

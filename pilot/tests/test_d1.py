@@ -167,3 +167,26 @@ class CaseOwnershipTests(D1Database, unittest.TestCase):
         self.assertEqual(alice.get(f'/api/cases/{legacy}').status_code, 404)
         self.assertEqual(alice.delete(f'/api/cases/{cid}').status_code, 204)
         self.assertIsNone(self.db.execute('SELECT 1 FROM case_owners').fetchone())
+
+    def test_recovery_code_rotates_and_password_reset_revokes_sessions(self):
+        alice, reviewer = self.clients['alice'], self.clients['reviewer']
+        self.assertEqual(reviewer.post('/api/auth/recovery-code', json={'password':'reviewer-password-synthetic'}).status_code,403)
+        self.assertEqual(alice.post('/api/auth/recovery-code', json={'password':'wrong-password'}).status_code,422)
+        password = {'password':'alice-password-synthetic'}
+        old = alice.post('/api/auth/recovery-code', json=password).json()['recovery_code']
+        active = alice.post('/api/auth/recovery-code', json=password).json()['recovery_code']
+        self.assertNotEqual(old, active)
+        session = alice.cookies.get(auth.COOKIE)
+        change = {'username':'alice', 'password':'alice-new-password-synthetic', 'recovery_code':old}
+        self.assertEqual(alice.post('/api/auth/reset-password', json=change).status_code,400)
+        change['recovery_code'] = active
+        updated = alice.post('/api/auth/reset-password', json=change)
+        self.assertEqual(updated.status_code,200)
+        replacement = updated.json()['recovery_code']
+        stored = self.db.execute('SELECT code_hash FROM pilot_recovery_codes WHERE username=?', ('alice',)).fetchone()
+        self.assertEqual(stored['code_hash'], auth.fingerprint(replacement))
+        self.assertIsNone(self.db.execute('SELECT 1 FROM pilot_sessions WHERE token_hash=?',(auth.session_hash(session),)).fetchone())
+        self.assertEqual(alice.post('/api/auth/reset-password', json=change).status_code,400)
+        self.assertEqual(alice.post('/api/auth/login', json={'username':'alice', **password}).status_code,401)
+        self.assertEqual(alice.post('/api/auth/login', json={'username':'alice', 'password':change['password']}).status_code,200)
+        self.assertEqual(reviewer.get('/api/auth/me').status_code,200)

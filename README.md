@@ -73,7 +73,9 @@ The reviewer, not the software, decides how to resolve discrepancies. The model 
 
 Open [SYN-C003 in the live demo](https://policypilot.fizzmoth.dev/demo#review), or download the [offline demo](artifacts/policypilot-ui-preview.html) and open it in your browser. The sample has precomputed field results and requires no account. Use the **Documents to collect** case to attach a sample packet and run the simulated review workflow.
 
-For live uploads, open the [hosted workspace](https://policypilot.fizzmoth.dev) and sign in with the shared reviewer account. Each person with this account sees the same cases. The container can take a while to wake from idle. Use the fictional PDFs in [the sample cases](data/synthetic/exemplars).
+For live uploads, [sign in to PolicyPilot](https://policypilot.fizzmoth.dev/login) or [create a personal account with a workspace invite](https://policypilot.fizzmoth.dev/signup). Personal accounts see their own cases. The container can take a while to wake from idle. Use the fictional PDFs in [the sample cases](data/synthetic/exemplars).
+
+Save the recovery code shown when you create an account. Use it on the [password reset page](https://policypilot.fizzmoth.dev/forgot-password), then save the new code shown after the reset. Existing personal accounts can generate a code from **Account** after signing in. The workspace owner manages shared reviewer access.
 
 For a short interview walkthrough on the PDF review release:
 
@@ -226,7 +228,7 @@ The first version was a local-only RAG decision engine (Ollama, LangChain, FAISS
 
 - Fictional documents only; no domain-expert or insurer validation, and full-corpus OCR checks are outstanding.
 - Six fields, English-language PDFs, rule-based extraction. OCR output is flagged for visual verification.
-- Single shared reviewer account; the demo has no per-user isolation.
+- Registration requires a workspace invite. Everyone using the shared reviewer account sees the same cases.
 - PostgreSQL, R2, physical deletion and a live deployment are covered by the smoke test, not by the local in-process checks.
 - Inference is disabled. Nothing here is an automated claim decision.
 

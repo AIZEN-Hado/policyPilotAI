@@ -36,7 +36,11 @@ class SessionBoundaryTests(unittest.TestCase):
         self.assertEqual(response.headers['cache-control'],'no-store')
 
     def test_login_page_is_public_but_workspace_html_is_protected(self):
-        self.assertEqual(self.client.get('/login').status_code,200)
+        for path, view in (('/login','login'),('/signup','signup'),('/forgot-password','reset')):
+            page = self.client.get(path)
+            self.assertEqual(page.status_code,200)
+            self.assertIn(f'data-auth-screen="{view}"',page.text)
+            self.assertEqual(page.text.count('data-auth-screen='), 1)
         self.assertEqual(self.client.get('/index.html').status_code,401)
         self.assertEqual(self.client.get('/login.html').status_code,401)
 
@@ -71,12 +75,13 @@ class SessionBoundaryTests(unittest.TestCase):
         self.assertNotIn('Domain=',cookie)
 
     def test_signup_is_public_and_signs_in(self):
-        with patch('pilot.api.auth.signup') as create,patch('pilot.api.auth.login',return_value=('a'*43,None)):
+        with patch('pilot.api.auth.signup',return_value='r'*32) as create,patch('pilot.api.auth.login',return_value=('a'*43,None)):
             response=self.client.post('/api/auth/signup',headers=self.headers,
                                       json={'username':'alice','password':'synthetic-password-long','invite':'synthetic-invite-code'})
         self.assertEqual(response.status_code,200)
         self.assertEqual(create.call_args.args[:2],('alice','synthetic-password-long'))
         self.assertIn('__Host-policypilot-session',response.headers['set-cookie'])
+        self.assertEqual(response.json()['recovery_code'],'r'*32)
 
     def test_rejected_signup_explains_and_sets_no_cookie(self):
         with patch('pilot.api.auth.signup',side_effect=ValueError('That username is taken')):
@@ -101,6 +106,11 @@ class SessionBoundaryTests(unittest.TestCase):
     def test_login_body_limits_and_types(self):
         self.assertEqual(self.client.post('/api/auth/login',headers=self.headers,json={'username':1,'password':2}).status_code,422)
         self.assertEqual(self.client.post('/api/auth/login',headers=self.headers,json={'password':'x'*9000}).status_code,413)
+
+    def test_recovery_code_issuance_requires_a_session(self):
+        self.assertEqual(self.client.post('/api/auth/recovery-code',headers=self.headers,
+                                          json={'password':'example-passphrase'}).status_code,401)
+        self.assertEqual(self.client.post('/api/auth/reset-password',json={}).status_code,403)
 
     def test_logout_revokes_and_clears_cookie(self):
         self.client.cookies.set('__Host-policypilot-session','a'*43)
