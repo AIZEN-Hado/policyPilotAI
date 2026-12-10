@@ -2,10 +2,11 @@
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, x => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 let cases = [], active = null, selected = null, poll = null, loading = false, processingAvailable = false, pdfAvailable = true;
-const labels = {draft:'Draft',queued:'Queued',processing:'Processing',ready:'Review ready',failed:'Needs attention'};
+const labels = {draft:'Draft',queued:'Queued',processing:'Processing',ready:'Review ready',reviewed:'Reviewed',failed:'Needs attention'};
+const caseStatus = row => row.state === 'ready' && row.review_acknowledged ? 'reviewed' : row.state;
 const badge = (state, acknowledged=false) => {
- const label = state === 'ready' && acknowledged ? 'Reviewed' : labels[state] || state;
- return `<span class="badge ${esc(state)}">${esc(label)}</span>`;
+ const status = caseStatus({state, review_acknowledged:acknowledged});
+ return `<span class="badge ${esc(status)}">${esc(labels[status] || status)}</span>`;
 };
 const kinds = {policy:'Policy wording',schedule:'Policy schedule',endorsement:'Endorsement',claim_form:'Claim form',
  bill:'Hospital bill',discharge:'Discharge summary',receipt:'Payment receipt',other:'Supporting document'};
@@ -81,17 +82,50 @@ async function api(path,options={}) {
  error.status=response.status;throw error;}
  return response.status===204?null:response.json();
 }
+const reviewPriority = {failed:0, ready:1, draft:2, processing:3, queued:3, reviewed:4};
+const oldestFirst = (a,b) => Date.parse(a.created_at) - Date.parse(b.created_at);
+const byReviewPriority = (a,b) => reviewPriority[caseStatus(a)] - reviewPriority[caseStatus(b)] || oldestFirst(a,b);
+const nextActions = {
+ failed:['Check what stopped this case.', 'Open case'],
+ ready:['Verify the extracted fields against the source pages.', 'Start review'],
+ draft:['Attach the documents needed to start a review.', 'Open draft'],
+};
+function renderNextCase(){
+ const next = cases.filter(row=>Object.hasOwn(nextActions,caseStatus(row))).sort(byReviewPriority)[0];
+ const button = $('open-next-case');
+ button.hidden = !next;
+ button.dataset.case = next?.id || '';
+ if(next){
+  const [note, action] = nextActions[caseStatus(next)];
+  $('next-case-title').textContent = next.title;
+  $('next-case-note').textContent = note;
+  $('next-case-action').textContent = action;
+ } else {
+  const inProgress = cases.some(row=>['queued','processing'].includes(row.state));
+  $('next-case-title').textContent = inProgress ? 'Processing in progress' : cases.length ? 'You’re caught up' : 'Start your first case';
+  $('next-case-note').textContent = inProgress
+   ? 'Cases will appear here when they’re ready for review.'
+   : cases.length ? 'New or changed reviews will appear here.' : 'Choose New case to create a queue entry and attach its documents.';
+ }
+}
 function renderList(){
  const query=$('search').value.trim().toLowerCase();
  const state=$('state-filter').value;
- const filtered=cases.filter(c=>(c.title.toLowerCase().includes(query)||c.id.toLowerCase().includes(query))&&(state==='all'||c.state===state));
+ const sort=$('case-sort').value;
+ const filtered=cases.filter(c=>(c.title.toLowerCase().includes(query)||c.id.toLowerCase().includes(query))&&(state==='all'||caseStatus(c)===state));
+ if(sort==='oldest') filtered.sort(oldestFirst);
+ if(sort==='priority') filtered.sort(byReviewPriority);
  $('list-summary').textContent=filtered.length+' of '+cases.length+' cases'+(state==='all'?'':' · '+labels[state]);
- $('total').textContent=cases.length;$('ready').textContent=cases.filter(c=>c.state==='ready').length;$('processing').textContent=cases.filter(c=>['queued','processing'].includes(c.state)).length;$('failed').textContent=cases.filter(c=>c.state==='failed').length;
+ $('total').textContent=cases.length;
+ for(const [id,status] of [['ready','ready'],['reviewed','reviewed'],['failed','failed']]){
+  $(id).textContent=cases.filter(c=>caseStatus(c)===status).length;
+ }
+ renderNextCase();
  $('queue-columns').hidden = filtered.length === 0;
  if(!filtered.length) {
   const searching = query || state !== 'all';
   setMarkup('case-list', searching
-   ? '<div class="empty"><strong>No matching cases.</strong><p>Try a different search or choose All statuses.</p></div>'
+   ? '<div class="empty"><strong>No matching cases.</strong><p>Try a different search or choose All statuses.</p><button type="button" class="textbutton" data-clear-queue>Clear filters</button></div>'
    : '<div class="empty"><strong>No cases yet.</strong><p>Create a case to start reviewing its documents.</p></div>');
   return;
  }
@@ -99,7 +133,7 @@ function renderList(){
   const date = new Date(c.created_at).toLocaleDateString('en-IN', {day:'numeric', month:'short', year:'numeric'});
   return `<button type="button" class="case-row" data-case="${esc(c.id)}">
    <span><strong>${esc(c.title)}</strong><small>${esc(c.id.slice(0,8).toUpperCase())}</small></span>
-   ${badge(c.state)}<time class="date small" datetime="${esc(c.created_at)}"><span class="sr-only">Created </span>${esc(date)}</time>
+   ${badge(c.state,c.review_acknowledged)}<time class="date small" datetime="${esc(c.created_at)}"><span class="sr-only">Created </span>${esc(date)}</time>
    <span class="case-arrow" aria-hidden="true">→</span></button>`;
  }).join(''));
 }
@@ -284,7 +318,23 @@ $('copy-account-code').onclick=async()=>{
 };
 $('new-case').onclick=()=>{$('create-error').hidden=true;$('new-dialog').showModal();};$('close-dialog').onclick=()=>$('new-dialog').close();$('about').onclick=()=>$('about-dialog').showModal();$('close-about').onclick=()=>$('about-dialog').close();
 $('home').onclick=safely(back);$('back').onclick=safely(back);$('search').oninput=renderList;$('state-filter').onchange=renderList;
-$('case-list').onclick=safely(async e=>{const b=e.target.closest('[data-case]');if(b){message('');await openCase(b.dataset.case);}});
+$('case-sort').onchange=renderList;
+async function openFromQueue(id){
+ message('');
+ await openCase(id);
+}
+$('open-next-case').onclick=safely(event=>openFromQueue(event.currentTarget.dataset.case));
+$('case-list').onclick=safely(async event=>{
+ if(event.target.closest('[data-clear-queue]')){
+  $('search').value='';
+  $('state-filter').value='all';
+  renderList();
+  $('search').focus();
+  return;
+ }
+ const row=event.target.closest('[data-case]');
+ if(row) await openFromQueue(row.dataset.case);
+});
 $('documents').onclick=e=>{const b=e.target.closest('[data-doc]');if(b){
  selected=b.dataset.doc;
  previewPage=null;
@@ -397,4 +447,4 @@ $('delete-case').onclick=safely(async()=>{
  await api('/cases/'+id,{method:'DELETE'});
  if(requestedCase===id){await back();message('Case deleted. Uploaded files are queued for removal.');}
 });
-(async()=>{try{await refreshList();}catch(e){message(e.message,true);$('list-summary').textContent='Review queue unavailable';$('case-list').innerHTML='<p class="empty">Unable to load the workspace. Check server access and refresh.</p>';}try{const r=await api('/readiness');processingAvailable=Boolean(r.processing_enabled);pdfAvailable=r.pdf_review_enabled!==false;if(active)renderCase();$('readiness').textContent=r.inference==='registered'?'Model connection configured':r.inference==='disconnected'?'Documents available · model disconnected':'Model unavailable';}catch{$('readiness').textContent='Inference unavailable';}})();
+(async()=>{try{await refreshList();}catch(e){message(e.message,true);$('next-case-title').textContent='Queue unavailable';$('list-summary').textContent='Review queue unavailable';$('case-list').innerHTML='<p class="empty">Unable to load the workspace. Check server access and refresh.</p>';}try{const r=await api('/readiness');processingAvailable=Boolean(r.processing_enabled);pdfAvailable=r.pdf_review_enabled!==false;if(active)renderCase();$('readiness').textContent=r.inference==='registered'?'Model connection configured':r.inference==='disconnected'?'Documents available · model disconnected':'Model unavailable';}catch{$('readiness').textContent='Inference unavailable';}})();

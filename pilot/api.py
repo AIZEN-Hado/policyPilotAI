@@ -300,11 +300,13 @@ def event(conn,cid,action,user):
 ACKNOWLEDGEMENT_ACTION = 'draft_review_acknowledged_not_coverage_authorization'
 
 
-def review_revision(case):
-    if case['state'] != 'ready' or not case['result']:
-        return None
+def case_revision(case):
     updated = case['updated_at'].astimezone(UTC).isoformat()
     return hashlib.sha256(f"{case['id']}:{updated}".encode()).hexdigest()
+
+
+def review_revision(case):
+    return case_revision(case) if case['state'] == 'ready' and case['result'] else None
 
 
 class NewCase(BaseModel):
@@ -338,12 +340,18 @@ def create_case(body:NewCase,request:Request):
 @app.get('/api/cases')
 def cases(background:BackgroundTasks,request:Request):
     background.add_task(cleanup_tick)
-    columns='SELECT c.id,c.title,c.state,c.created_at,c.updated_at '
+    columns = ('SELECT c.id,c.title,c.state,c.created_at,c.updated_at, '
+               '(SELECT e.review_revision FROM events e WHERE e.case_id=c.id '
+               'AND e.review_revision IS NOT NULL ORDER BY e.id DESC LIMIT 1) AS acknowledged_revision ')
     # Proxy mode is one trusted front end; its X-Reviewer header is not an identity to scope by.
     query,params=((columns+OWNED_CASES,(config.PILOT_USER,actor(request))) if config.AUTH_MODE=='session'
                   else (columns+'FROM cases c',()))
     with connect() as conn:
-        return conn.execute(query+' ORDER BY c.created_at DESC LIMIT 100',params).fetchall()
+        rows = conn.execute(query+' ORDER BY c.created_at DESC LIMIT 100',params).fetchall()
+    for row in rows:
+        acknowledged = row.pop('acknowledged_revision')
+        row['review_acknowledged'] = row['state'] == 'ready' and acknowledged == case_revision(row)
+    return rows
 
 @app.get('/api/cases/{cid}')
 def detail(cid:uuid.UUID):

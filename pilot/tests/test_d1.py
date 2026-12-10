@@ -190,3 +190,18 @@ class CaseOwnershipTests(D1Database, unittest.TestCase):
         self.assertEqual(alice.post('/api/auth/login', json={'username':'alice', **password}).status_code,401)
         self.assertEqual(alice.post('/api/auth/login', json={'username':'alice', 'password':change['password']}).status_code,200)
         self.assertEqual(reviewer.get('/api/auth/me').status_code,200)
+
+    def test_case_queue_counts_only_acknowledgements_of_current_revision(self):
+        alice, reviewer = self.clients['alice'], self.clients['reviewer']
+        cid = alice.post('/api/cases', json={'title':'Queue status', 'description':'A synthetic case to review in the queue'}).json()['id']
+        with self.db:
+            self.db.execute("UPDATE cases SET state='ready',result='{\"review_fields\":{}}' WHERE id=?", (cid,))
+        case_path = f'/api/cases/{cid}'
+        revision = alice.get(case_path).json()['review_revision']
+        self.assertFalse(alice.get('/api/cases').json()[0]['review_acknowledged'])
+        self.assertEqual(alice.post(case_path+'/review', json={'review_revision':revision}).status_code,200)
+        self.assertTrue(alice.get('/api/cases').json()[0]['review_acknowledged'])
+        self.assertEqual(reviewer.get('/api/cases').json(),[])
+        with self.db:
+            self.db.execute("UPDATE cases SET updated_at='2028-01-01T00:00:00+00:00' WHERE id=?", (cid,))
+        self.assertFalse(alice.get('/api/cases').json()[0]['review_acknowledged'])

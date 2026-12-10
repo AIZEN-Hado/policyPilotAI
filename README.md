@@ -75,6 +75,8 @@ Open [SYN-C003 in the live demo](https://policypilot.fizzmoth.dev/demo#review), 
 
 For live uploads, [sign in to PolicyPilot](https://policypilot.fizzmoth.dev/login) or [create a personal account with a workspace invite](https://policypilot.fizzmoth.dev/signup). Personal accounts see their own cases. The container can take a while to wake from idle. Use the fictional PDFs in [the sample cases](data/synthetic/exemplars).
 
+Use **Up next** to open the first case that needs attention, the oldest case ready for review, or the oldest draft, in that order. The case queue can filter by status and sort by date or review priority. A case counts as **Reviewed** after you acknowledge its current evidence.
+
 Save the recovery code shown when you create an account. Use it on the [password reset page](https://policypilot.fizzmoth.dev/forgot-password), then save the new code shown after the reset. Existing personal accounts can generate a code from **Account** after signing in. The workspace owner manages shared reviewer access.
 
 For a short interview walkthrough on the PDF review release:

@@ -15,7 +15,7 @@
   <script src="/evidence-search.js" defer></script>
   <script src="/workspace.js" defer></script>
 </head>
-<body>
+<body class="workspace-page">
 <a class="skip" href="#main">Skip to workspace</a>
 <header class="masthead">
   <div class="masthead-inner">
@@ -29,37 +29,40 @@
   <section id="overview" aria-labelledby="workspace-title">
     <div class="workspace-intro">
       <div class="intro-copy">
-        <h1 id="workspace-title">Claim review<span>.</span></h1>
-        <p class="lede">Compare policy and claim documents and check extracted fields against the original PDFs.</p>
+        <h1 id="workspace-title">Claim review</h1>
+        <p class="lede">Review claim documents and verify extracted fields against their original PDF pages.</p>
         <button class="primary" id="new-case"><span aria-hidden="true">+</span> New case</button>
       </div>
-      <div class="orb-stage">
-        <canvas data-orb="model" data-ambient="true" data-state="off" aria-hidden="true"></canvas>
-        <button type="button" class="orb-motion" id="orb-motion" aria-pressed="false" aria-label="Pause decorative animation">Pause motion</button>
-      </div>
+      <section class="next-case" aria-labelledby="next-case-heading">
+        <h2 id="next-case-heading">Up next</h2>
+        <p id="next-case-title">Checking your queue…</p>
+        <p id="next-case-note"></p>
+        <button id="open-next-case" type="button" hidden><span id="next-case-action">Open case</span><span aria-hidden="true">→</span></button>
+      </section>
     </div>
     <dl class="metrics" aria-label="Case totals">
       <div><dt>Total cases</dt><dd id="total">—</dd></div>
       <div><dt>Ready for review</dt><dd id="ready">—</dd></div>
-      <div><dt>In processing</dt><dd id="processing">—</dd></div>
+      <div><dt>Reviewed</dt><dd id="reviewed">—</dd></div>
       <div><dt>Needs attention</dt><dd id="failed">—</dd></div>
     </dl>
-    <details id="review-dashboard" class="panel review-dashboard">
-      <summary>Workspace review performance</summary>
-      <p class="small">Application review statistics across synthetic cases. Reviewer agreement is not ground-truth accuracy; unreviewed fields are excluded. Historical synthetic benchmarks are separate from these statistics.</p>
-      <button id="refresh-review-metrics" type="button" class="textbutton">Refresh statistics</button>
-      <p id="review-metrics-status" class="small" role="status"></p><div id="review-metrics"></div>
-    </details>
     <section class="queue" aria-labelledby="queue-title">
       <div class="panelhead queue-head"><div><h2 id="queue-title">Case queue</h2><p id="list-summary" class="small" role="status" aria-live="polite">Loading cases…</p></div>
         <div class="list-tools">
           <label class="search"><span class="sr-only">Search cases by title or ID</span><input id="search" placeholder="Search title or ID" type="search"></label>
-          <label><span class="sr-only">Filter by case status</span><select id="state-filter"><option value="all">All statuses</option><option value="draft">Draft</option><option value="ready">Review ready</option><option value="processing">Processing</option><option value="queued">Queued</option><option value="failed">Needs attention</option></select></label>
+          <label><span class="sr-only">Filter by case status</span><select id="state-filter"><option value="all">All statuses</option><option value="ready">Review ready</option><option value="reviewed">Reviewed</option><option value="failed">Needs attention</option><option value="draft">Draft</option><option value="processing">Processing</option><option value="queued">Queued</option></select></label>
+          <label><span class="sr-only">Sort cases</span><select id="case-sort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="priority">Review priority</option></select></label>
         </div>
       </div>
       <div id="queue-columns" class="queue-columns" aria-hidden="true" hidden><span>Case</span><span>Status</span><span>Created</span></div>
       <div id="case-list" class="case-list" aria-describedby="list-summary"><p class="empty">Loading cases…</p></div>
     </section>
+    <details id="review-dashboard" class="panel review-dashboard">
+      <summary>Review statistics</summary>
+      <p class="small">Field-level reviewer agreement across synthetic cases. Unreviewed fields are excluded.</p>
+      <button id="refresh-review-metrics" type="button" class="textbutton">Refresh statistics</button>
+      <p id="review-metrics-status" class="small" role="status"></p><div id="review-metrics"></div>
+    </details>
   </section>
   <section id="detail" hidden>
     <button id="back" class="textbutton back">← Case queue</button>
@@ -140,6 +143,10 @@
   <div class="dialoghead"><h2 id="about-dialog-title">Workspace details</h2><button id="close-about" class="close" aria-label="Close">×</button></div>
   <p>Use synthetic PDFs only. Your account has its own case queue.</p>
   <h3>Document review</h3><p>Review PDF fields links labeled values to their source pages. When OCR is available, it can read scanned pages. Check flagged pages against the original PDF.</p>
+  <div class="orb-stage">
+    <canvas data-orb="model" data-ambient="true" data-state="off" aria-hidden="true"></canvas>
+    <button type="button" class="orb-motion" id="orb-motion" aria-pressed="false" aria-label="Pause decorative animation">Pause motion</button>
+  </div>
   <section class="connection-strip" aria-label="Model connection"><strong id="model-name">Model connection</strong><p id="model-status" role="status" aria-live="polite">Checking connection…</p><p id="model-note"></p><span id="readiness" class="small"></span></section>
   <h3>Records and storage</h3><p>Original PDFs are private. Deleting a case removes access and queues its files for deletion.</p>
   <section id="cleanup-tools" hidden><h3>Document cleanup</h3><p id="cleanup-status" class="small" role="status">Checking cleanup queue…</p><button type="button" class="secondary" id="cleanup-retry">Retry eligible cleanup</button><p class="small">Each attempt handles one queued object. Failed deletions can be retried after five minutes.</p></section>

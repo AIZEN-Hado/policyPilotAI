@@ -3,11 +3,11 @@
 (() => {
  const packets = JSON.parse(document.getElementById('sample-packets').textContent);
  const stamp = '2026-11-18T09:00:00Z';
- let nextId = 1;
+ let nextId = 1, nextRevision = 1;
  function sampleCase(id, title, description, packet) {
   return {id, title, description, packet, state:packet ? 'ready' : 'draft',
    documents:packet ? packets[packet].documents : [], result:packet ? packets[packet].result : null,
-   review_revision:packet ? id+'-1' : null, review_acknowledged:false,
+   review_revision:packet ? id+'-0' : null, review_acknowledged:false,
    events:[{action:'case_created', actor:'Preview reviewer', created_at:stamp}], created_at:stamp};
  }
  const cases = [
@@ -29,7 +29,8 @@
   if(url==='/api/auth/me') return reply({auth_mode:'proxy',model_operator:false});
   if(url==='/api/readiness') return reply({processing_enabled:false,inference:'disconnected',pdf_review_enabled:true});
   if(url==='/api/inference') return reply({processing_enabled:false,state:'disconnected',detail:'Offline preview. The sample packet is available locally.'});
-  if(url==='/api/cases' && method==='GET') return reply(cases.map(({id,title,state,created_at})=>({id,title,state,created_at})));
+  if(url==='/api/cases' && method==='GET') return reply(cases.map(({id,title,state,created_at,review_acknowledged})=>
+   ({id,title,state,created_at,review_acknowledged})));
   if(url==='/api/cases' && method==='POST'){
    const {title,description}=JSON.parse(options.body);
    const row=sampleCase('preview-'+nextId++,title,description,null);
@@ -44,7 +45,8 @@
   if(path==='/pdf-review' && method==='POST' && row.packet){
    row.documents=packets[row.packet].documents;
    row.result=packets[row.packet].result;
-   row.state='ready'; row.review_revision=row.id+'-1';
+   row.state='ready'; row.review_revision=row.id+'-'+nextRevision++;
+   row.review_acknowledged=false;
    record(row,'pdf_fields_reviewed');
    return reply({state:'ready'});
   }
