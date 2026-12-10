@@ -155,6 +155,8 @@ export default {
       url.protocol = 'https:';
       return Response.redirect(url, 308);
     }
-    return env.PILOT.getByName('web').fetch(request);
+    // A warm container keeps its original image and environment across Worker updates.
+    // A version-specific instance switches releases while keeping D1 and R2 shared.
+    return env.PILOT.getByName(`web-${env.RELEASE.id}`).fetch(request);
   },
 };

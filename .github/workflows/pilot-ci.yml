@@ -122,4 +122,5 @@ jobs:
           curl -fsS --retry 12 --retry-all-errors --retry-delay 5 --max-time 80 "$origin/healthz" | jq -e '.status == "ok"'
           curl -fsS --max-time 80 "$origin/demo" -o "$RUNNER_TEMP/pilot-demo.html"
           grep -q 'Offline preview' "$RUNNER_TEMP/pilot-demo.html"
+          grep -q 'id="next-case-title"' "$RUNNER_TEMP/pilot-demo.html"
           test "$(curl -sS --max-time 80 -o /dev/null -w '%{http_code}' "$origin/api/cases")" = 401
